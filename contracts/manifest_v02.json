@@ -1,0 +1,16 @@
+{
+  "bundle": "grey_army_v2_bundle",
+  "contract_version": "0.2",
+  "status": "ISSUED",
+  "baseline_ref": "grey_army_v1.2",
+  "baseline_sha256": "b12d5fd65c5f2b625eec9cef972768ae105be44e586ffc71a0e0a66a8f13a4c6",
+  "v01_tag": "v0.1 @ commit f4e7cf1",
+  "files": {
+    "contract_v0.2.json": "see sha256sum",
+    "CONTRACT_PREFIX_FROZEN_v0.2.md": "see sha256sum",
+    "verify_v0.2.py": "bd39da444b92be4386b4272ece152a3a1c06c3615fe6f63ce80528315fa4207e",
+    "test_v02_adversarial.jsonl": "42fac642950b3ecede4d343b08b42551b8b2ac92672aa4fecdd577926c12283d",
+    "test_pending_provenance_unclear.jsonl": "alias of test_v02_adversarial.jsonl"
+  },
+  "note": "反例文件名双份同名对齐主角预期；verify 只认 test_v02_adversarial.jsonl"
+}

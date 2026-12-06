@@ -1,0 +1,138 @@
+{
+  "contract_id": "contract_v0.4",
+  "status": "ISSUED",
+  "schema_version": "0.4",
+  "inherits_from": "contract_v0.3",
+  "frozen_redlines_v0_1_to_v0_3": [
+    "single_sentence_cross_semantic_declares_overlap",
+    "source_seg_intersect_unclear_pool_is_empty",
+    "info_completeness_over_visual_compactness",
+    "seg_aligned_no_offset_seek_maxdiff_0",
+    "privacy_sanitized_hard_gate",
+    "block_points_dict_id_key_addressing_no_array_index"
+  ],
+  "rulings": {
+    "R1_mgmt_meeting_as_p0": {
+      "decision": "APPROVED_P0",
+      "summary": "双轨多产物: 数值图元线(blocks) + 非数值语义线(action_item/issue/decision), 解0/0/0",
+      "triggers": {
+        "pending": {
+          "keep": "PENDING_TERMS商务硬词",
+          "add": [
+            "问题未决句式"
+          ]
+        },
+        "actions": {
+          "enabled": true,
+          "pattern": [
+            "动作承诺词",
+            "责任主体",
+            "时限"
+          ],
+          "required_fields": [
+            "owner",
+            "deadline",
+            "source_seg"
+          ]
+        },
+        "decisions": {
+          "enabled": true,
+          "pattern": [
+            "拍板结论句式(定/不再讨论/就按X)"
+          ],
+          "required_fields": [
+            "conclusion",
+            "source_seg"
+          ]
+        },
+        "problems": {
+          "enabled": true,
+          "pattern": [
+            "问题陈述句式(现在的问题是/卡在/跟不上)"
+          ],
+          "required_fields": [
+            "statement",
+            "source_seg"
+          ]
+        }
+      },
+      "disambiguation": {
+        "rule": "配件/工装编号不得误判金额",
+        "guard": [
+          "量级合理性校验",
+          "上下文单位缺位则不入报价表",
+          "编号模式(纯数字且无可比价上下文) -> 不进price"
+        ],
+        "anchor": "G31-03: 4002块 需消歧"
+      },
+      "dual_track": {
+        "track_numeric": "blocks(points) 保留",
+        "track_semantic": {
+          "action_item": {
+            "required": [
+              "owner",
+              "action",
+              "deadline|time_window",
+              "source_seg"
+            ]
+          },
+          "issue": {
+            "required": [
+              "statement",
+              "source_seg"
+            ]
+          },
+          "decision": {
+            "required": [
+              "conclusion",
+              "source_seg"
+            ]
+          }
+        },
+        "trigger": "解除纯PENDING_TERMS商务词限制, 管理意图句式即可触发"
+      }
+    },
+    "R2_real_corpus_into_baseline": {
+      "decision": "APPROVED",
+      "baseline_id": "grey_army_v3.1",
+      "source": "318句真实长会议口语, 脱敏后固化, 真实原文不入沙盒",
+      "asserts": [
+        "block_count>=15 防塌陷",
+        "序数词零误抽",
+        "编号4002不得入报价表"
+      ],
+      "corpus_health_schema": "JSON数组(每场一条健康度记录), 校验器按数组遍历解析, 禁单对象反序列化",
+      "sessions": [
+        "内部管理会(318句)",
+        "永康业务洽谈(232句)",
+        "短高管交办(500KB mp3,脱敏后补入)"
+      ]
+    },
+    "R3_zero_point_block_render": {
+      "decision": "APPROVED",
+      "render_contract": {
+        "condition": "block.points==[] AND primitive_type==fallback_card",
+        "render_as": "narrative_card",
+        "show": [
+          "section_title",
+          "summary",
+          "timestamp_jump"
+        ],
+        "hide": [
+          "empty_chart_container"
+        ]
+      },
+      "asr_pipeline_lock": "sherpa-onnx | FunASR, 批量喂.wav, 输出带毫秒时间戳JSONL, 真机maxDiff=0",
+      "zero_empty_card_gate": {
+        "decision": "APPROVED_P0",
+        "rule": "block 若 points空 且 无>=1条 action_item/issue/decision 且 无有效摘要句 -> 禁止独立出卡, 必须合并相邻主题块或降级折叠, 前端主视图0空壳",
+        "metric": "empty_card_rate 必须 < 5% (两场实测51%/52% -> 目标<5%)"
+      }
+    }
+  },
+  "tag_granted": {
+    "version": "v0.3",
+    "commit": "0450519",
+    "baseline_fingerprint": "grey_army_v3.1"
+  }
+}

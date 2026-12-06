@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「清听」自适应图标（1A 定稿：外环环抱式头戴耳机 + 磨砂声波胶囊）
+  * 画布 108dp；主体（左右耳罩外缘 + 顶部头梁）实测占 69.4%，
+    落在 66~70% 安全区间内。用圆形遮罩做最严苛回归，出界像素 0，
+    ColorOS 17 超椭圆遮罩下不会切到耳罩与头梁。
+  * 背景用与源图边缘同源的镜像位图（基调 #063722），前景羽化边与之无缝，
+    切换圆角/缩放动效时无白边、无方形接缝。
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>

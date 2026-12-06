@@ -1,0 +1,726 @@
+{
+  "baseline_id": "grey_army_v1.2",
+  "contract_version": "0.1",
+  "frozen": true,
+  "readonly": true,
+  "signed_by": "blue_army_yuanbao",
+  "signed_at": "2026-12-05T15:10:53Z",
+  "primitive_priority": [
+    "time_series",
+    "compare_table",
+    "ring_chart",
+    "score_matrix",
+    "fallback_card"
+  ],
+  "conf_threshold": 0.6,
+  "protected_terms_global": [
+    "OEM",
+    "ODM",
+    "BOM",
+    "MOQ",
+    "lead time",
+    "CE认证",
+    "BMS",
+    "力神",
+    "天鹏",
+    "欣旺达"
+  ],
+  "sessions": [
+    {
+      "session_id": "sess_01",
+      "title": "产品评审会-干净语料-中英混杂",
+      "difficulty": "clean",
+      "segments": [
+        {
+          "seg_id": "s_001",
+          "speaker": "Spk_1",
+          "ts_start_ms": 0,
+          "ts_end_ms": 4200,
+          "lang": "zh-en",
+          "raw": "这个 OEM 项目的 lead time 太长了，目前是四十五天",
+          "normalized": "OEM 项目 lead time 为 45 天",
+          "confidence": 0.95,
+          "need_review": false,
+          "protected_terms": [
+            "OEM",
+            "lead time"
+          ]
+        },
+        {
+          "seg_id": "s_002",
+          "speaker": "Spk_2",
+          "ts_start_ms": 4200,
+          "ts_end_ms": 8100,
+          "lang": "zh-en",
+          "raw": "MOQ 也要确认，BOM 表里的 BMS 用的是欣旺达的方案",
+          "normalized": "需确认 MOQ，BOM 中 BMS 采用欣旺达方案",
+          "confidence": 0.93,
+          "need_review": false,
+          "protected_terms": [
+            "MOQ",
+            "BOM",
+            "BMS",
+            "欣旺达"
+          ]
+        },
+        {
+          "seg_id": "s_003",
+          "speaker": "Spk_1",
+          "ts_start_ms": 8100,
+          "ts_end_ms": 11500,
+          "lang": "zh",
+          "raw": "对，欣旺达那颗要先过 CE认证",
+          "normalized": "欣旺达方案需先通过 CE认证",
+          "confidence": 0.91,
+          "need_review": false,
+          "protected_terms": [
+            "欣旺达",
+            "CE认证"
+          ]
+        }
+      ],
+      "chapters": [
+        {
+          "chapter_id": "ch_01",
+          "semantic_tag": "schedule_and_supply",
+          "seg_range": [
+            "s_001",
+            "s_003"
+          ],
+          "boundary_policy": "seg_aligned",
+          "overlap_with": [],
+          "overlap_segs": []
+        }
+      ],
+      "blocks": [
+        {
+          "block_id": "b_001",
+          "chapter_id": "ch_01",
+          "primitive_type": "fallback_card",
+          "data": {
+            "text": "OEM lead time 45 天（MOQ 待确认，留待 v0.2 pending 段）",
+            "fallback_reason": "single_data_point_no_compare",
+            "confirmed": [
+              {
+                "term": "OEM lead time",
+                "raw_text": "四十五天",
+                "value": 45,
+                "unit": "day"
+              }
+            ],
+            "deferred_to_pending": [
+              {
+                "term": "MOQ",
+                "raw_text": "待确认",
+                "value": null
+              }
+            ]
+          },
+          "source_seg": [
+            "s_001",
+            "s_002"
+          ],
+          "confidence": 0.95,
+          "primitive_candidates": []
+        }
+      ],
+      "unclear_pool_seg_ids": []
+    },
+    {
+      "session_id": "sess_02",
+      "title": "外贸报价会-脏语料-口癖残句改价",
+      "difficulty": "dirty",
+      "segments": [
+        {
+          "seg_id": "s_001",
+          "speaker": "Spk_1",
+          "ts_start_ms": 0,
+          "ts_end_ms": 3600,
+          "lang": "zh",
+          "raw": "那个，就是那个报价吧，力神那边报的是五十八，哦不对，是五十八块",
+          "normalized": "力神报价 58 元",
+          "confidence": 0.82,
+          "need_review": false,
+          "protected_terms": [
+            "力神"
+          ]
+        },
+        {
+          "seg_id": "s_002",
+          "speaker": "Spk_2",
+          "ts_start_ms": 3600,
+          "ts_end_ms": 6400,
+          "lang": "zh",
+          "raw": "天鹏呢，天鹏好像报的六十二还是六十三来着",
+          "normalized": "天鹏报价 62 或 63 元（不确定）",
+          "confidence": 0.55,
+          "need_review": true,
+          "protected_terms": [
+            "天鹏"
+          ]
+        },
+        {
+          "seg_id": "s_003",
+          "speaker": "Spk_1",
+          "ts_start_ms": 6400,
+          "ts_end_ms": 8900,
+          "lang": "zh",
+          "raw": "与弊这个谈的时候就会",
+          "normalized": "",
+          "confidence": 0.38,
+          "need_review": true,
+          "protected_terms": []
+        },
+        {
+          "seg_id": "s_004",
+          "speaker": "Spk_2",
+          "ts_start_ms": 8900,
+          "ts_end_ms": 12000,
+          "lang": "zh",
+          "raw": "就按五十八定吧，交期四十五天",
+          "normalized": "定价 58 元，交期 45 天",
+          "confidence": 0.88,
+          "need_review": false,
+          "protected_terms": []
+        }
+      ],
+      "chapters": [
+        {
+          "chapter_id": "ch_01",
+          "semantic_tag": "price_comparison",
+          "seg_range": [
+            "s_001",
+            "s_001"
+          ],
+          "boundary_policy": "seg_aligned",
+          "overlap_with": [],
+          "overlap_segs": []
+        },
+        {
+          "chapter_id": "ch_02",
+          "semantic_tag": "deal_confirm",
+          "seg_range": [
+            "s_004",
+            "s_004"
+          ],
+          "boundary_policy": "seg_aligned",
+          "overlap_with": [],
+          "overlap_segs": []
+        }
+      ],
+      "blocks": [
+        {
+          "block_id": "b_001",
+          "chapter_id": "ch_01",
+          "primitive_type": "fallback_card",
+          "data": {
+            "text": "力神报价 58 元（天鹏报价置信度过低已隔离，待核对原音）",
+            "fallback_reason": "single_data_point_low_conf_isolated"
+          },
+          "source_seg": [
+            "s_001"
+          ],
+          "confidence": 0.82,
+          "primitive_candidates": []
+        },
+        {
+          "block_id": "b_002",
+          "chapter_id": "ch_02",
+          "primitive_type": "fallback_card",
+          "data": {
+            "text": "定价 58 元，交期 45 天",
+            "fallback_reason": "single_data_point_no_compare"
+          },
+          "source_seg": [
+            "s_004"
+          ],
+          "confidence": 0.88,
+          "primitive_candidates": []
+        }
+      ],
+      "unclear_pool_seg_ids": [
+        "s_002",
+        "s_003"
+      ]
+    },
+    {
+      "session_id": "sess_03",
+      "title": "对抗语料-一句话多标签冲突",
+      "difficulty": "adversarial",
+      "segments": [
+        {
+          "seg_id": "s_001",
+          "speaker": "Spk_1",
+          "ts_start_ms": 0,
+          "ts_end_ms": 5000,
+          "lang": "zh",
+          "raw": "一月力神报五十八，二月天鹏报六十二，天鹏品质打分比力神高",
+          "normalized": "1月力神报价58；2月天鹏报价62；天鹏品质评分高于力神",
+          "confidence": 0.9,
+          "need_review": false,
+          "protected_terms": [
+            "力神",
+            "天鹏"
+          ]
+        }
+      ],
+      "chapters": [
+        {
+          "chapter_id": "ch_01",
+          "semantic_tag": "price_time_series",
+          "seg_range": [
+            "s_001",
+            "s_001"
+          ],
+          "boundary_policy": "seg_aligned",
+          "overlap_with": [],
+          "overlap_segs": []
+        }
+      ],
+      "blocks": [
+        {
+          "block_id": "b_001",
+          "chapter_id": "ch_01",
+          "primitive_type": "bar_chart",
+          "data": {
+            "series": [
+              {
+                "term": "力神",
+                "raw_text": "五十八",
+                "value": 58,
+                "unit": "CNY",
+                "period": "1月"
+              },
+              {
+                "term": "天鹏",
+                "raw_text": "六十二",
+                "value": 62,
+                "unit": "CNY",
+                "period": "2月"
+              }
+            ],
+            "note": "天鹏品质评分高于力神"
+          },
+          "source_seg": [
+            "s_001"
+          ],
+          "confidence": 0.9,
+          "primitive_candidates": [
+            "compare_table",
+            "score_matrix"
+          ]
+        }
+      ],
+      "unclear_pool_seg_ids": []
+    },
+    {
+      "session_id": "sess_04",
+      "title": "成本拆解会-构成型语料",
+      "difficulty": "clean",
+      "segments": [
+        {
+          "seg_id": "s_001",
+          "speaker": "Spk_1",
+          "ts_start_ms": 0,
+          "ts_end_ms": 4000,
+          "lang": "zh",
+          "raw": "整机成本里，BMS 占百分之三十五，电芯占百分之五十，结构件占百分之十五",
+          "normalized": "成本构成：BMS 35%，电芯 50%，结构件 15%",
+          "confidence": 0.94,
+          "need_review": false,
+          "protected_terms": [
+            "BMS"
+          ]
+        }
+      ],
+      "chapters": [
+        {
+          "chapter_id": "ch_01",
+          "semantic_tag": "cost_breakdown",
+          "seg_range": [
+            "s_001",
+            "s_001"
+          ],
+          "boundary_policy": "seg_aligned",
+          "overlap_with": [],
+          "overlap_segs": []
+        }
+      ],
+      "blocks": [
+        {
+          "block_id": "b_001",
+          "chapter_id": "ch_01",
+          "primitive_type": "ring_chart",
+          "data": {
+            "parts": [
+              {
+                "term": "BMS",
+                "raw_text": "百分之三十五",
+                "value": 35,
+                "unit": "%"
+              },
+              {
+                "term": "电芯",
+                "raw_text": "百分之五十",
+                "value": 50,
+                "unit": "%"
+              },
+              {
+                "term": "结构件",
+                "raw_text": "百分之十五",
+                "value": 15,
+                "unit": "%"
+              }
+            ]
+          },
+          "source_seg": [
+            "s_001"
+          ],
+          "confidence": 0.94,
+          "primitive_candidates": []
+        }
+      ],
+      "unclear_pool_seg_ids": []
+    },
+    {
+      "session_id": "sess_05",
+      "title": "供应商评分会-评分型语料",
+      "difficulty": "clean",
+      "segments": [
+        {
+          "seg_id": "s_001",
+          "speaker": "Spk_1",
+          "ts_start_ms": 0,
+          "ts_end_ms": 3200,
+          "lang": "zh",
+          "raw": "力神综合打分八十五，天鹏打分七十八，欣旺达打分九十",
+          "normalized": "力神85分，天鹏78分，欣旺达90分",
+          "confidence": 0.92,
+          "need_review": false,
+          "protected_terms": [
+            "力神",
+            "天鹏",
+            "欣旺达"
+          ]
+        }
+      ],
+      "chapters": [
+        {
+          "chapter_id": "ch_01",
+          "semantic_tag": "supplier_score",
+          "seg_range": [
+            "s_001",
+            "s_001"
+          ],
+          "boundary_policy": "seg_aligned",
+          "overlap_with": [],
+          "overlap_segs": []
+        }
+      ],
+      "blocks": [
+        {
+          "block_id": "b_001",
+          "chapter_id": "ch_01",
+          "primitive_type": "score_matrix",
+          "data": {
+            "scores": [
+              {
+                "term": "力神",
+                "raw_text": "八十五",
+                "value": 85
+              },
+              {
+                "term": "天鹏",
+                "raw_text": "七十八",
+                "value": 78
+              },
+              {
+                "term": "欣旺达",
+                "raw_text": "九十",
+                "value": 90
+              }
+            ]
+          },
+          "source_seg": [
+            "s_001"
+          ],
+          "confidence": 0.92,
+          "primitive_candidates": []
+        }
+      ],
+      "unclear_pool_seg_ids": []
+    },
+    {
+      "session_id": "sess_06",
+      "title": "排产会-时间序列型语料",
+      "difficulty": "clean",
+      "segments": [
+        {
+          "seg_id": "s_001",
+          "speaker": "Spk_1",
+          "ts_start_ms": 0,
+          "ts_end_ms": 3000,
+          "lang": "zh",
+          "raw": "三月产能两千，四月两千二，五月两千五",
+          "normalized": "3月产能2000，4月2200，5月2500",
+          "confidence": 0.93,
+          "need_review": false,
+          "protected_terms": []
+        }
+      ],
+      "chapters": [
+        {
+          "chapter_id": "ch_01",
+          "semantic_tag": "capacity_time_series",
+          "seg_range": [
+            "s_001",
+            "s_001"
+          ],
+          "boundary_policy": "seg_aligned",
+          "overlap_with": [],
+          "overlap_segs": []
+        }
+      ],
+      "blocks": [
+        {
+          "block_id": "b_001",
+          "chapter_id": "ch_01",
+          "primitive_type": "bar_chart",
+          "data": {
+            "series": [
+              {
+                "term": "3月",
+                "raw_text": "两千",
+                "value": 2000,
+                "unit": "pcs"
+              },
+              {
+                "term": "4月",
+                "raw_text": "两千二",
+                "value": 2200,
+                "unit": "pcs"
+              },
+              {
+                "term": "5月",
+                "raw_text": "两千五",
+                "value": 2500,
+                "unit": "pcs"
+              }
+            ]
+          },
+          "source_seg": [
+            "s_001"
+          ],
+          "confidence": 0.93,
+          "primitive_candidates": []
+        }
+      ],
+      "unclear_pool_seg_ids": []
+    },
+    {
+      "session_id": "sess_07",
+      "title": "合规会-低置信与残句隔离",
+      "difficulty": "dirty",
+      "segments": [
+        {
+          "seg_id": "s_001",
+          "speaker": "Spk_1",
+          "ts_start_ms": 0,
+          "ts_end_ms": 3400,
+          "lang": "zh-en",
+          "raw": "这批货的 CE认证还没下来，BMS 那边在等",
+          "normalized": "该批次 CE认证未获批，BMS 环节等待中",
+          "confidence": 0.9,
+          "need_review": false,
+          "protected_terms": [
+            "CE认证",
+            "BMS"
+          ]
+        },
+        {
+          "seg_id": "s_002",
+          "speaker": "Spk_2",
+          "ts_start_ms": 3400,
+          "ts_end_ms": 5600,
+          "lang": "zh",
+          "raw": "嗯那个，咳，就是那个啥",
+          "normalized": "",
+          "confidence": 0.31,
+          "need_review": true,
+          "protected_terms": []
+        },
+        {
+          "seg_id": "s_003",
+          "speaker": "Spk_1",
+          "ts_start_ms": 5600,
+          "ts_end_ms": 8200,
+          "lang": "zh",
+          "raw": "认证费用大概三万块",
+          "normalized": "认证费用约 3 万元",
+          "confidence": 0.87,
+          "need_review": false,
+          "protected_terms": []
+        }
+      ],
+      "chapters": [
+        {
+          "chapter_id": "ch_01",
+          "semantic_tag": "compliance_status",
+          "seg_range": [
+            "s_001",
+            "s_001"
+          ],
+          "boundary_policy": "seg_aligned",
+          "overlap_with": [],
+          "overlap_segs": []
+        },
+        {
+          "chapter_id": "ch_02",
+          "semantic_tag": "cost_item",
+          "seg_range": [
+            "s_003",
+            "s_003"
+          ],
+          "boundary_policy": "seg_aligned",
+          "overlap_with": [],
+          "overlap_segs": []
+        }
+      ],
+      "blocks": [
+        {
+          "block_id": "b_001",
+          "chapter_id": "ch_02",
+          "primitive_type": "fallback_card",
+          "data": {
+            "text": "认证费用约 3 万元",
+            "fallback_reason": "single_data_point_no_compare"
+          },
+          "source_seg": [
+            "s_003"
+          ],
+          "confidence": 0.87,
+          "primitive_candidates": []
+        }
+      ],
+      "unclear_pool_seg_ids": [
+        "s_002"
+      ]
+    },
+    {
+      "session_id": "sess_08",
+      "title": "综合会-跨章overlap与多语种",
+      "difficulty": "adversarial",
+      "segments": [
+        {
+          "seg_id": "s_001",
+          "speaker": "Spk_1",
+          "ts_start_ms": 0,
+          "ts_end_ms": 3800,
+          "lang": "zh-en",
+          "raw": "The lead time 是四十五天，但是 OEM 那边说可能延到五十天",
+          "normalized": "lead time 原定45天，OEM 方称或延至50天",
+          "confidence": 0.89,
+          "need_review": false,
+          "protected_terms": [
+            "lead time",
+            "OEM"
+          ]
+        },
+        {
+          "seg_id": "s_002",
+          "speaker": "Spk_2",
+          "ts_start_ms": 3800,
+          "ts_end_ms": 7200,
+          "lang": "zh-en",
+          "raw": "如果延期，力神报价还是五十八，但天鹏要涨到六十五，MOQ 也得谈",
+          "normalized": "若延期：力神报价仍58，天鹏涨至65，需重谈 MOQ",
+          "confidence": 0.86,
+          "need_review": false,
+          "protected_terms": [
+            "力神",
+            "天鹏",
+            "MOQ"
+          ]
+        }
+      ],
+      "chapters": [
+        {
+          "chapter_id": "ch_01",
+          "semantic_tag": "schedule",
+          "seg_range": [
+            "s_001",
+            "s_001"
+          ],
+          "boundary_policy": "seg_aligned",
+          "overlap_with": [
+            "ch_02"
+          ],
+          "overlap_segs": [
+            "s_001"
+          ]
+        },
+        {
+          "chapter_id": "ch_02",
+          "semantic_tag": "price_compare",
+          "seg_range": [
+            "s_001",
+            "s_002"
+          ],
+          "boundary_policy": "seg_aligned",
+          "overlap_with": [
+            "ch_01"
+          ],
+          "overlap_segs": [
+            "s_001"
+          ]
+        }
+      ],
+      "blocks": [
+        {
+          "block_id": "b_001",
+          "chapter_id": "ch_01",
+          "primitive_type": "fallback_card",
+          "data": {
+            "text": "lead time 原定四十五天，OEM 称或延至五十天（交期风险，待确认）",
+            "raw_text": "The lead time 是四十五天，但是 OEM 那边说可能延到五十天",
+            "fallback_reason": "single_data_point_no_compare_schedule_risk",
+            "confirmed": false
+          },
+          "source_seg": [
+            "s_001"
+          ],
+          "confidence": 0.89,
+          "primitive_candidates": []
+        },
+        {
+          "block_id": "b_002",
+          "chapter_id": "ch_02",
+          "primitive_type": "compare_table",
+          "data": {
+            "rows": [
+              {
+                "term": "力神",
+                "raw_text": "五十八",
+                "value": 58,
+                "unit": "CNY"
+              },
+              {
+                "term": "天鹏",
+                "raw_text": "六十五",
+                "value": 65,
+                "unit": "CNY"
+              }
+            ]
+          },
+          "source_seg": [
+            "s_002"
+          ],
+          "confidence": 0.86,
+          "primitive_candidates": []
+        }
+      ],
+      "unclear_pool_seg_ids": []
+    }
+  ],
+  "version_note": "v1.1: sess_01.b_001 compare_table->fallback_card (single valid data point; MOQ null deferred to v0.2 pending). Per Blue-Arnold ruling on adv_03/sess_01."
+}

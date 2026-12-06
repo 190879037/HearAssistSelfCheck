@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Launcher 图标基调色（深翡翠绿）。
+      注意：自适应图标的 <background> 不引用这个纯色，而是引用
+      @mipmap/ic_launcher_background —— 那是按源图边缘实测色镜像外延的位图，
+      能保证与前景羽化边无缝相接（纯色会因源图暗角露出方形接缝）。
+      此处保留作为设计基准与后续 UI 取色参考。
+    -->
+    <color name="brand_emerald_deep">#063722</color>
+</resources>

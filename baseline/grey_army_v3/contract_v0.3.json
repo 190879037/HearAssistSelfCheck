@@ -1,0 +1,52 @@
+{
+  "$schema_note": "ISSUED — 蓝军下发 v0.3 终审契约。承接红军第一棒 ESCALATE：mixed 枚举定界 + privacy_sanitized 门控 + point_uid + pending.sub_items + 毫秒回听坐标。v0.1/v0.2 红线原样保留。",
+  "status": "ISSUED",
+  "issued_at": "2026-12-06T09:00:00Z",
+  "schema_version": "0.3",
+  "upgrades_from": "0.2.1",
+  "baseline_ref": "grey_army_v2.2 (含 s_502 分句作用域锚点)",
+  "breaking_changes": [
+    "blocks[].points[] 增加不可变 point_uid（防 label 重命名失联）",
+    "pending[].sub_items[] 支持单 seg 拆多条待办（不破 seg_aligned）",
+    "块级 acoustic_tag 新增 mixed 枚举（跨方位聚合块）",
+    "输入根对象新增 privacy_sanitized 布尔门控"
+  ],
+  "acoustic_tag_enum": {
+    "point_level": ["near_field_left", "near_field_right", "near_field", "far_field", "telephony", "omnidirectional", null],
+    "block_level": ["near_field_left", "near_field_right", "near_field", "far_field", "telephony", "omnidirectional", "mixed", null],
+    "mixed_rule": "仅当聚合块内所有子点均有有效物理声场标签且互不相同时，块级 acoustic_tag=mixed（前端显示'多方位混合'）；若子点全为 null，块级仍为 null（'未标注'）；单一声场块取该值。严禁 null 与 mixed 混用。",
+    "no_hallucination": "端侧无标签时默认 null/omnidirectional，严禁 LLM 据文本语气脑补（沿用 v0.2 紫线）"
+  },
+  "privacy_gate": {
+    "field": "privacy_sanitized",
+    "type": "boolean",
+    "location": "输入根对象",
+    "rule": "导入真实录音时若 privacy_sanitized !== true，门控层必须阻断推理并报错，不产出任何 jsonl；脱敏映射表本地留存不外发；未脱敏转写文本严禁发往免费层模型上下文"
+  },
+  "point_uid": {
+    "rule": "每个 point 带不可变 point_uid，label 可重命名但 uid 恒定；字段级合并(逐点合并)与防覆盖锁以 point_uid 寻址，不再依赖 label 键对齐",
+    "note": "承接 v0.2 边界2，v0.3 落为正式机制"
+  },
+  "pending_sub_items": {
+    "rule": "单条 seg 语义含多个待办时，pending[].sub_items[] 拆出多条子项，每条共用父级完整 source_seg（不切碎 seg，seg_aligned 零偏移）",
+    "example": "「MOQ 没定，账期也没定」-> pending 一条，sub_items=[{term:MOQ},{term:账期}]，source_seg 共同指向完整 s_id"
+  },
+  "seek_precision": {
+    "rule": "前端回听坐标须落到句级 sourceSeg，maxDiff==0 才算零偏移；PointV2.sourceSeg 粒度不得粗于句级（防 ts 全归 00:00 假绿）",
+    "measured": "无头浏览器 rows=6 maxDiff=0"
+  },
+  "new_sections_inherited": ["pending", "provenance", "unclear_pool(状态机)", "multilingual", "facts", "decisions", "actions", "conflicts"],
+  "v02_redlines_preserved": [
+    "逐点合并：pt_03 锁定保值 + pt_04 增量合并进块（U1）",
+    "同 seg 双路由：确定值进 blocks、未决项进 pending，共用完整 seg_id（U3/V2-D）",
+    "两阶段出池：resolved 移出活跃 pending 落 facts/decisions（U2/V2-B-phase2）",
+    "真推理一致性：MODE=JVM 独立进程，禁静态回放（U4）",
+    "source_seg ∩ unclear_pool == ∅ 溯源隔离主判死",
+    "segments[].raw 不改写、ts 不改、primitive_type 5 枚举、boundary_policy=seg_aligned"
+  ],
+  "open_questions_for_red_army": [
+    "mixed 块在前端排序/筛选时的权重（是否等价于 null 还是独立档）",
+    "point_uid 生成策略（内容哈希 vs 单调递增）跨会话稳定性",
+    "privacy_sanitized 门控是否需在 adapter 层与 engine 层双重校验"
+  ]
+}

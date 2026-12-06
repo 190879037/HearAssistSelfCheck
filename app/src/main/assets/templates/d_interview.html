@@ -1,0 +1,28 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#fff;color:#1a2432;font-family:-apple-system,"Noto Sans SC","PingFang SC",sans-serif;padding-bottom:40px}
+.kick{font-family:monospace;font-size:9px;letter-spacing:2.5px;color:#c2762a;padding:16px 20px 6px}
+h1.big{font-family:"Noto Serif SC","Songti SC",serif;font-size:25px;font-weight:900;line-height:1.25;padding:0 20px}
+.lead{font-size:12.5px;line-height:1.8;color:#6a7684;padding:9px 20px 0}
+.pills{display:flex;flex-wrap:wrap;gap:6px;padding:12px 20px 0}
+.pill{font-size:10.5px;color:#b96d22;background:#fff4e8;border:1px solid #f2d6b8;border-radius:13px;padding:3px 10px}
+.sect{display:flex;align-items:baseline;gap:9px;padding:0 20px;margin:22px 0 8px}
+.sect b{font-family:"Noto Serif SC",serif;font-size:19px;color:#c2762a}
+.sect i{display:none}
+h2.pt{font-family:"Noto Serif SC",serif;font-size:18px;font-weight:700;padding:0 20px;margin-bottom:9px;line-height:1.35}
+.card{border:1px solid #e3e8ef;border-radius:8px;margin:0 14px 10px;padding:12px 13px;background:#fdfefe}
+.card .no{font-family:monospace;font-size:10px;color:#c2762a;letter-spacing:1px}
+.card h3{font-size:13.5px;font-weight:700;line-height:1.5;margin:4px 0 6px}
+.card p{font-size:12px;line-height:1.9;color:#3d4a56}
+.foot{text-align:center;font-size:10px;color:#9aa5b1;margin-top:22px;letter-spacing:1px}
+.empty{border:1px dashed #dfe6ee;border-radius:8px;margin:16px 14px;padding:20px;text-align:center;color:#9aa5b1;font-size:12px;line-height:1.8}
+</style></head><body>
+<div class="kick">{{META}} / {{DATE}}</div>
+<h1 class="big">{{TITLE}}</h1>
+<div class="lead">{{SUMMARY}}</div>
+{{PILLS}}
+{{BODY}}
+<div class="foot">清听 · {{FOOT}}</div>
+</body></html>

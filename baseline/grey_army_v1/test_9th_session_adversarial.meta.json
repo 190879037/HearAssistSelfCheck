@@ -1,0 +1,57 @@
+{
+  "artifact": "test_9th_session_adversarial.meta.json",
+  "version": "1.0",
+  "sign_off": "blue_army",
+  "contract_version": "0.1",
+  "source": "红军 Gemini 4 Hydrogen 交付的 4 组第9场崩溃反例",
+  "admission": {
+    "adv_01_overlap": "ADMITTED_TO_V0.1",
+    "adv_02_term_space": "ADMITTED_TO_V0.1",
+    "adv_03_circuit_breaker": "ADMITTED_TO_V0.1",
+    "adv_04_patch_replay": "SKIP_V0.2_BLOCKED"
+  },
+  "blue_army_tightenings": [
+    {
+      "id": "T1",
+      "target": "adv_01_overlap",
+      "issue": "红军输入使用 id/ts_start/ts_end 字符串与 acoustic_tag, 与契约 v0.1 的 seg_id/ts_start_ms/ts_end_ms 不一致, v0.1 无声场字段",
+      "resolution": "asr_adapter/1.0 归一化; 校验脚本只认 v0.1 字段; 原始红军语料原样保留备查"
+    },
+    {
+      "id": "T2",
+      "target": "adv_02_term_space",
+      "issue": "红军红线未覆盖'raw 保留原样但 protected_terms 误纳带空格变体'的隐蔽失败模式",
+      "resolution": "新增 TERM_LOCK: 带空格变体不得进入 protected_terms, 但必须原样保留在 raw; TERM_MISS: 白名单精确词条须原样标注"
+    },
+    {
+      "id": "T3",
+      "target": "adv_03_circuit_breaker",
+      "issue": "红军红线未覆盖'低置信数值以区间/候选/括号注形态出现在 fallback_card'的污染变体",
+      "resolution": "新增 FALLBACK_LEAK: fallback_card.data 中禁止任何形态的低置信数值; FALLBACK_EMPTY: 必须保留已确认事实"
+    },
+    {
+      "id": "T4",
+      "target": "adv_04_patch_replay",
+      "issue": "契约 v0.1 未定义 blocks.points[].user_locked 与 provenance, 强行跑只得到假 FAIL",
+      "resolution": "v0.2-blocked 挂起; 报告中 SKIP 不计入通过率分母; v0.2 契约冻结后启用"
+    },
+    {
+      "id": "T5",
+      "target": "verify_adversarial.red.py",
+      "issue": "红军回调版稳定性判死用 len(unique_sigs)>2 (数签名种类), 与规约'少数派>1次'口径不符会漏判; adv_04 SKIP 用 '04' in sid 会误伤",
+      "resolution": "改为 majority 少数派次数>1 判FAIL; adv_04 精确白名单匹配; 与权威版 list风格并存, 按 engine 返回类型二选一"
+    }
+  ],
+  "arbitration_stability_redline": "同一语料连跑 10 轮, 图元选择不一致 >1 次即 FAIL (ARBITRATION_UNSTABLE)",
+  "test_matrix_size": {
+    "grey_army_v1_baseline": 8,
+    "adversarial_v0_1": 3,
+    "effective_total_v0_1": 11,
+    "skipped_v0_2": 1
+  },
+  "red_contract_prefix": "CONTRACT_PREFIX_FROZEN_v0.1.md",
+  "verifier_variants": {
+    "authoritative_list": "verify_adversarial.py",
+    "red_dict_callback": "verify_adversarial.red.py"
+  }
+}

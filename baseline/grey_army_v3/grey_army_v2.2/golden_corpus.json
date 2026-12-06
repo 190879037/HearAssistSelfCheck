@@ -1,0 +1,12 @@
+{
+  "baseline_version": "grey_army_v2.2",
+  "note": "承接 grey_army_v2.1 + 新增 s_502 分句作用域锚点(猜测数值本身即悬案，仅进 pending 不进图) + v0.3 mixed/sub_items/point_uid 预期",
+  "cases": {
+    "sess_01": {"expect": "fallback_card", "note": "单点硬熔断，MOQ=null 迁 pending"},
+    "sess_08": {"expect": ["b_001:fallback_card(source_seg:[s_001])","b_002:compare_table(source_seg:[s_002])"], "note": "双块反吞并"},
+    "s_502": {"input": "交期可能延到五十天，待确认", "expect": "pending_only", "note": "猜测数值50本身即悬案，不进 blocks，仅 pending；禁令把50画进图", "seg_aligned": true},
+    "V2_D_dual_route": {"input": "s_701 四月一千八，MOQ还没定", "expect": {"blocks":"确定数值(四月1800)","pending":"MOQ未定","shared_source_seg":["s_701"]}, "note": "同seg双路由不切碎"},
+    "V3_mixed_block": {"expect": {"block_acoustic_tag":"mixed","subpoints":["near_field_left","near_field_right"]}, "note": "聚合块跨左右路"},
+    "V3_sub_items": {"input": "MOQ没定，账期也没定", "expect": {"pending_sub_items":["MOQ","账期"],"shared_source_seg":true}, "note": "单seg多待办拆子项"}
+  }
+}

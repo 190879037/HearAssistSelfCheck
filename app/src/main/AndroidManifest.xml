@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 麦克风采集（Phase 1 核心生死线之一） -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!--
+        BLUETOOTH_CONNECT（Android 12+ 运行时权限）：
+        此权限仅用于在 Android 12+ 上调用 AudioManager.getDevices() 枚举蓝牙设备并读取设备名称，
+        AudioTrack.setPreferredDevice() 方法本身不强制要求此权限。
+    -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- Android 13+ 前台服务通知需要 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Phase 3 悬浮字幕窗（TYPE_APPLICATION_OVERLAY，需系统特殊权限授权） -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- 前台服务及两种类型能力（采集 + 播放） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.HearAssist">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            v1.8 双前台服务架构（Android 14+ 强制约束）：
+            严禁在同一个 <service> 标签中同时声明 microphone|mediaPlayback（冲突类型，
+            组合值在 startForeground() 时会抛 IllegalArgumentException）。
+            拆分为两个独立前台服务，MainActivity 按确定性时序串行启动：
+            先 MicrophoneCaptureService（startForeground 确认 RUNNING），再 AudioPlaybackService。
+        -->
+        <service
+            android:name=".MicrophoneCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <service
+            android:name=".AudioPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+    </application>
+</manifest>

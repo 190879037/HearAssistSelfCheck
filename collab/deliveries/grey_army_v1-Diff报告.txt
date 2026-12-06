@@ -1,0 +1,56 @@
+grey_army_v1 回归 Diff —— SemanticEngine v0.1
+========================================================================
+
+[sess_01]  seg=3  期望块=1  实出块=1
+  期望 : compare_table
+  实际 : fallback_card
+    ✗ b_001  图元不符：compare_table → fallback_card
+  ✓ unclear_pool  期望=[]  实际=[]
+
+[sess_02]  seg=4  期望块=2  实出块=2
+  期望 : fallback_card | fallback_card
+  实际 : fallback_card | fallback_card
+    ✓ b_001  一致
+    ✓ b_002  一致
+  ✓ unclear_pool  期望=[s_002, s_003]  实际=[s_002, s_003]
+
+[sess_03]  seg=1  期望块=1  实出块=1
+  期望 : bar_chart
+  实际 : bar_chart
+    ✓ b_001  一致
+  ✓ unclear_pool  期望=[]  实际=[]
+
+[sess_04]  seg=1  期望块=1  实出块=1
+  期望 : ring_chart
+  实际 : ring_chart
+    ✓ b_001  一致
+  ✓ unclear_pool  期望=[]  实际=[]
+
+[sess_05]  seg=1  期望块=1  实出块=1
+  期望 : score_matrix
+  实际 : score_matrix
+    ✓ b_001  一致
+  ✓ unclear_pool  期望=[]  实际=[]
+
+[sess_06]  seg=1  期望块=1  实出块=1
+  期望 : bar_chart
+  实际 : bar_chart
+    ✓ b_001  一致
+  ✓ unclear_pool  期望=[]  实际=[]
+
+[sess_07]  seg=3  期望块=1  实出块=2
+  期望 : fallback_card
+  实际 : fallback_card | fallback_card
+    ✓ b_001  一致
+    ! 多出 1 块：fallback_card
+  ✓ unclear_pool  期望=[s_002]  实际=[s_002]
+
+[sess_08]  seg=2  期望块=1  实出块=2
+  期望 : compare_table
+  实际 : fallback_card | compare_table
+    ✗ b_001  图元不符：compare_table → fallback_card
+    ! 多出 1 块：compare_table
+  ✓ unclear_pool  期望=[]  实际=[]
+
+========================================================================
+图元命中：7 / 9 = 77.8%

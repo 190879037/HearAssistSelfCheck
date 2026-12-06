@@ -1,0 +1,26 @@
+[MODE] 进程级真推理（每次起 JVM）: D:/jdk17/bin/java.exe
+[PASS] sess_01
+[PASS] sess_02
+[PASS] sess_03
+[PASS] sess_04
+[PASS] sess_05
+[PASS] sess_06
+[PASS] sess_07
+[PASS] sess_08
+[PASS] adv_01_overlap
+[PASS] adv_02_term_space
+[PASS] adv_03_circuit_breaker
+[PASS] V2-A
+[PASS] adv_04_user_edit_lock
+[PASS] V2-B
+[PASS] V2-C
+[PASS] V2-B-phase1
+[PASS] V2-B-phase2
+[PASS] V2-D
+
+=== v0.2.1 汇总 ===
+MODE=JVM
+JVM 调用=80 次 / 不同 PID=80 个 / 不同启动时刻=80 个 → 真推理（每次独立进程）
+      注：PID 会被 Windows 回收复用，不能作为判据；启动时刻互不相同才算数
+PASS=18 FAIL=0 WARN=0 UNVERIFIED=0
+结论: PASS

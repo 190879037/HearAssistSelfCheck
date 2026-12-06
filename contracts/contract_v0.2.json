@@ -1,0 +1,88 @@
+{
+  "$schema_note": "ISSUED — 蓝军解除物理隔离后正式下发。v0.1 已封版（git tag v0.1 @ commit f4e7cf1）。来源：ESCALATE v0.1 终审 defer 项承接 + 红军 v0.2 三条前置防御边界。",
+  "status": "ISSUED",
+  "issued_at": "2026-12-05T23:30:00Z",
+  "schema_version": "0.2",
+  "upgrades_from": "0.1",
+  "baseline_ref": "grey_army_v1.2 (SHA256 b12d5fd65c5f2b625eec9cef972768ae105be44e586ffc71a0e0a66a8f13a4c6)",
+  "breaking_changes": [
+    "segments[].acoustic_tag 由 v0.2 正式承载（v0.1 剥离），取值：near_field | telephony | far_field | crosstalk | omnidirectional | null",
+    "blocks 与 points 全量字典化（ID Key 寻址，禁用数组下标），points 升级为带 provenance 的结构，新增 user_locked 字段"
+  ],
+  "new_sections": {
+    "pending": {
+      "note": "承接 v0.1 的 MOQ=null / 待确认语义。所有 null 值、待核项从 fallback_card 文本中迁出，落在此段结构化承载。与 unclear_pool 状态机绝对隔离。",
+      "rules": [
+        "pending 项语义明确但未拍板，可引用高置信度 source_seg，可进待办提醒",
+        "pending 项一旦被确认（resolved）即移出活跃 pending 池，落入 facts/decisions",
+        "pending 与 unclear_pool 零交集：set(pending_seg_ids) & set(unclear_pool_seg_ids) == set()"
+      ],
+      "items": [
+        { "pending_id": "pd_001", "term": "MOQ", "status": "unconfirmed", "reason": "not_stated_in_asr", "source_seg": ["s_002"], "related_block": "b_001" }
+      ]
+    },
+    "provenance": {
+      "note": "字段级溯源与人工锁。user_edit 来源任何自动流程不得覆盖（沿用 v0.1 红线，v0.2 落为正式段）。字典路径寻址，禁用数组下标。",
+      "standard_structure": {
+        "source": "asr_extract | user_edit | engine_infer",
+        "user_locked": "boolean",
+        "asr_original_value": "any"
+      },
+      "records": [
+        { "target": "/blocks/b_401/points/pt_03/value", "source": "user_edit", "user_locked": true, "asr_original_value": 1000, "edited_at": null }
+      ]
+    },
+    "unclear_pool": {
+      "note": "v0.1 仅为 unclear_pool_seg_ids 字符串数组；v0.2 升为结构化对象段，带状态机与复活路径。专管声学 conf<0.60 或 ASR 乱码残句，数值严禁渗入任何正式 block。",
+      "rules": [
+        "source_seg ∩ unclear_pool == ∅ 溯源隔离主判死（沿用 v0.1 adv_03 终审口径）",
+        "status 状态机：pending_review → resolved | discarded",
+        "与 pending 段职责隔离，不得互相搬运"
+      ],
+      "items": [
+        { "seg_id": "s_302", "raw": "", "confidence": 0.52, "status": "pending_review", "candidate_tags": [], "resolution": null }
+      ]
+    },
+    "multilingual": {
+      "note": "多语种术语与中英混杂段的语言标注，保护术语白名单跨语言不改写。只标注不渲染（蓝军倾向）。",
+      "terms": [ { "term": "lead time", "lang": "en", "protected": true, "zh_gloss": "交期" } ]
+    },
+    "facts": { "items": [] },
+    "decisions": { "items": [] },
+    "actions": { "items": [] },
+    "conflicts": {
+      "note": "承接 adv 系列的多版本冲突（如报价改口 52/53、交期 45→50）。与 provenance 段字段归属边界须切开，避免双写。",
+      "items": []
+    }
+  },
+  "segment_extension": {
+    "acoustic_tag": {
+      "type": "enum_or_null",
+      "values": ["near_field", "telephony", "far_field", "crosstalk", "omnidirectional", null],
+      "default_when_absent": null,
+      "rule": "端侧无声学标签（纯文本导入或 PC 模拟）时默认 null 或 omnidirectional；严禁 LLM 根据文本语气脑补声场标签（非模拟就纯物理、模拟就明确标记铁律）。",
+      "threshold_note": "near_field 阈值 0.6；telephony/far_field 建议上调至 0.7，随 asr_engine_version 联动校准（阈值上调动议列入 open_questions）。"
+    }
+  },
+  "dict_indexing_mandate": {
+    "rule": "blocks、points 等集合必须以 ID Key 字典寻址，严禁退化为数组下标",
+    "rationale": "数组下标偏移会导致 provenance 防覆盖锁寻址错位，V2-A/adv_04 硬性校验 dict 类型"
+  },
+  "v01_redlines_preserved": [
+    "segments[].raw 任何环节不得改写",
+    "ts_start_ms / ts_end_ms 任何环节不得修改",
+    "primitive_type 5 枚举 + 仲裁优先级 时间序列 > 横向对比 > 构成 > 评分 > 兜底",
+    "confidence < 阈值 强制 unclear_pool，source_seg ∩ unclear_pool == ∅",
+    "user_locked / provenance.source=user_edit 任何自动流程不得覆盖",
+    "boundary_policy=seg_aligned，禁止半句切分"
+  ],
+  "stop_words_v02": {
+    "note": "英文/连词停用词过滤进 v0.2 首版（承接 sess_08 The/但是 误抽项），误抽触发 WARN 不阻断",
+    "examples": ["The", "但是", "那个", "嗯"]
+  },
+  "open_questions_for_red_army": [
+    "telephony/far_field 阈值上调动议是否纳入 v0.2 首版，还是 v0.2.1 校准",
+    "conflicts 段与 provenance 段的字段归属边界如何切，避免双写",
+    "multilingual 段是否只做标注、不承担渲染（倾向只标注）"
+  ]
+}

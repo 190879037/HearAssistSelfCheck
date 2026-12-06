@@ -1,0 +1,10 @@
+sess_01	b_001	fallback_card	s_001	s_002
+sess_02	b_001	fallback_card	s_001	s_001
+sess_02	b_002	fallback_card	s_004	s_004
+sess_03	b_001	bar_chart	s_001	s_001
+sess_04	b_001	ring_chart	s_001	s_001
+sess_05	b_001	score_matrix	s_001	s_001
+sess_06	b_001	bar_chart	s_001	s_001
+sess_07	b_001	fallback_card	s_003	s_003
+sess_08	b_001	fallback_card	s_001	s_001
+sess_08	b_002	compare_table	s_002	s_002

@@ -1,0 +1,89 @@
+{
+  "baseline_id": "grey_army_v1.2",
+  "contract_version": "0.1",
+  "verify": "PASS",
+  "verified_at": "2026-12-05T14:51:42.256654+00:00",
+  "verify_detail": "============================================================\n四项硬指标全部通过 ✅\n  会话数=8  seg数=16  block数=9\n  ✓ 数字归一与原话对照\n  ✓ 图元类型判定与仲裁优先级\n  ✓ 术语零改写(protected_terms)\n  ✓ 时间戳起止边界对齐\n============================================================\n",
+  "sign_off": {
+    "blue_army": "yuanbao_deep_thinking",
+    "items": [
+      "数字归一与原话对照",
+      "图元类型判定与仲裁优先级",
+      "术语零改写",
+      "时间戳起止边界对齐"
+    ],
+    "round": 1,
+    "note": "首轮校验抓出6处硬伤已修正，二轮通过"
+  },
+  "manifest": {
+    "04_corpus_8_sessions_golden.json": "6dd717470349c71369b62aa2ad2ef6a850070260a1c480291e15c48d1e94bdee",
+    "05_verify_report.txt": "aaa8859bb3c1fb869cc45b6b131a42352dcfb0a38a1afc8bedca34ad33f18416",
+    "CONTRACT_PREFIX_FROZEN_v0.1.md": "e5966bef18a4bb0baa38b7ef7ae15359a66c049ec06d6d8b5be8e83f7f85a075",
+    "asr_adapter.py": "15ea1ebcebaa0057ce062cabd5f03f09306cf8289c2c68d582a4bd2ad0a0fd99",
+    "test_9th_session_adversarial.jsonl": "7588592d555ddf808c8f87ced31f25f982f5c213c80908ac6a26cda984e16e36",
+    "test_9th_session_adversarial.meta.json": "e56d0b309bd618aa58cccb9800b886cb2f844c4d0ff59f2c991f2c35c445cd2d",
+    "test_9th_session_adversarial.normalized.jsonl": "9ab5364854a60d2d4fd7910011f680f370bf4df3de1fc2194c4925b8c66f4768",
+    "verify_adversarial.py": "4caf01cba34de065172d827a719d3587f802d798fd63d4bfa41b22d57204390f",
+    "verify_adversarial.red.py": "0df522689a85a3af35077e83903a56d578529c00873b6717f24ce51d773f68e3",
+    "verify_golden.py": "e26c60948e4c58cb279079968929ce3a47d737c04985e0f3e38a5696149e6c59"
+  },
+  "package": {
+    "name": "grey_army_v1.zip",
+    "sha256": "6b3c2f0d32ebcee60756bf42092ae75bd181e300ac11c923448ce8a3d441884a",
+    "bytes": 18822,
+    "packed_at": "2026-12-05T15:05:52.544086+00:00"
+  },
+  "amendments": [
+    {
+      "at": "2026-12-05T14:58:07.092214+00:00",
+      "by": "blue_army",
+      "note": "add adversarial 4 (3 admitted, 1 v0.2-blocked) + adapter + verifier",
+      "manifest": {
+        "04_corpus_8_sessions_golden.json": "1ebc40fc81ec1dbe30cd322e477a8b21db4c1622a4a42ce02b6c7054c268f083",
+        "05_verify_report.txt": "aaa8859bb3c1fb869cc45b6b131a42352dcfb0a38a1afc8bedca34ad33f18416",
+        "06_signoff.json": "b857030bb6c3d90c1e2d231c89ec6bbd0e757de755d3aa26f4f65429f80e3f28",
+        "asr_adapter.py": "15ea1ebcebaa0057ce062cabd5f03f09306cf8289c2c68d582a4bd2ad0a0fd99",
+        "test_9th_session_adversarial.jsonl": "7588592d555ddf808c8f87ced31f25f982f5c213c80908ac6a26cda984e16e36",
+        "test_9th_session_adversarial.meta.json": "fd891a5738a382d0497a6f05d801dd9f9f973f3e76df8518bc4b958c8d5228db",
+        "test_9th_session_adversarial.normalized.jsonl": "9ab5364854a60d2d4fd7910011f680f370bf4df3de1fc2194c4925b8c66f4768",
+        "verify_adversarial.py": "16432f0f0deb4b8223e66a711f8a5041b7248743c5ebbd8cc8885b9b48bc1ccb",
+        "verify_golden.py": "e26c60948e4c58cb279079968929ce3a47d737c04985e0f3e38a5696149e6c59"
+      }
+    },
+    {
+      "at": "2026-12-05T15:05:51.984572+00:00",
+      "by": "blue_army",
+      "note": "add frozen contract prefix + red dict-style verifier (T5 fix)",
+      "manifest": {
+        "04_corpus_8_sessions_golden.json": "1ebc40fc81ec1dbe30cd322e477a8b21db4c1622a4a42ce02b6c7054c268f083",
+        "05_verify_report.txt": "aaa8859bb3c1fb869cc45b6b131a42352dcfb0a38a1afc8bedca34ad33f18416",
+        "06_signoff.json": "0cf742088fd19f3cf14f0c439ed0e8621c286e915cf82a04e90da5a9962f3006",
+        "CONTRACT_PREFIX_FROZEN_v0.1.md": "e5966bef18a4bb0baa38b7ef7ae15359a66c049ec06d6d8b5be8e83f7f85a075",
+        "asr_adapter.py": "15ea1ebcebaa0057ce062cabd5f03f09306cf8289c2c68d582a4bd2ad0a0fd99",
+        "test_9th_session_adversarial.jsonl": "7588592d555ddf808c8f87ced31f25f982f5c213c80908ac6a26cda984e16e36",
+        "test_9th_session_adversarial.meta.json": "e56d0b309bd618aa58cccb9800b886cb2f844c4d0ff59f2c991f2c35c445cd2d",
+        "test_9th_session_adversarial.normalized.jsonl": "9ab5364854a60d2d4fd7910011f680f370bf4df3de1fc2194c4925b8c66f4768",
+        "verify_adversarial.py": "16432f0f0deb4b8223e66a711f8a5041b7248743c5ebbd8cc8885b9b48bc1ccb",
+        "verify_adversarial.red.py": "0df522689a85a3af35077e83903a56d578529c00873b6717f24ce51d773f68e3",
+        "verify_golden.py": "e26c60948e4c58cb279079968929ce3a47d737c04985e0f3e38a5696149e6c59"
+      }
+    }
+  ],
+  "revisions": [
+    {
+      "at": "2026-12-05T15:11:27Z",
+      "by": "blue_army_yuanbao",
+      "ruling": "ESCALATE v0.1 终审: (1)adv_03 溯源集合 source_seg∩unclear_pool==∅ 为主判死, 正则/文本扫描降级WARN; (2)sess_01.b_001 compare_table->fallback_card(单点), MOQ null 待 v0.2 pending, 基线升 v1.1; (3)sess_08 按冻结基线 seg_aligned+overlap 对齐(非行业杂谈,红军笔误), StructureBlockAdapterTest 2红清零后方授tag"
+    },
+    {
+      "version": "grey_army_v1.2",
+      "at": "2026-12-05T23:40:00Z",
+      "by": "blue_army_yuanbao",
+      "change": "sess_08 单块 compare_table 修订为双块：b_001 fallback_card 承载 s_001 交期延误(45→50天)，b_002 compare_table 承载 s_002 报价对比力神58/天鹏65；source_seg 收敛至各自 seg；seg_aligned+overlap 不变",
+      "trigger": "红军 ESCALATE (red Gemini Hydrogen) 支持豆包拒绝对齐吞并交期事实的旧基线；与 v1.1 sess_01 吞 MOQ=null 同源",
+      "signoff": "APPROVED"
+    }
+  ],
+  "signed_at": "2026-12-05T23:40:00Z",
+  "package_sha256": "6ef998737c1bc9efe2e81a4e367d69d2f84178383a2b2ffac5fa9e66859c1b7f"
+}
