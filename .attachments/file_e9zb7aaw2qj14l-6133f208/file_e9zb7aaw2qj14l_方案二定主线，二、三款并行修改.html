@@ -1,0 +1,972 @@
+<!DOCTYPE html><html lang="zh-CN" data-recap-state="ok"><head><script>(function (measureRoot) {
+  var RESIZE = 'voice-recorder:resize';
+  var MEASURE = 'voice-recorder:measure';
+  var SCROLL = 'voice-recorder:scroll';
+  var STATE_ATTRIBUTE = 'data-recap-state';
+  var DEFAULT_STATE = 'ok';
+  var MEASURE_FALLBACK_DELAY = 120;
+  var pending = false;
+  var pendingTimer = null;
+  var lastHeight = 0;
+  var lastBackgroundColor;
+  var lastViewportHeight = window.innerHeight;
+  var expanding = 0;
+  var raf = window.requestAnimationFrame
+    || window.webkitRequestAnimationFrame
+    || function (callback) { return setTimeout(callback, 16); };
+
+  function readState() {
+    try {
+      return document.documentElement.getAttribute(STATE_ATTRIBUTE) || DEFAULT_STATE;
+    } catch (error) {
+      return DEFAULT_STATE;
+    }
+  }
+
+  function isBlankColor(color) {
+    return !color || color === 'transparent' || /^rgba\([^)]*,\s*0\s*\)$/.test(color);
+  }
+
+  function readBackgroundColor() {
+    try {
+      var elements = [document.body, document.documentElement];
+      for (var i = 0; i < elements.length; i += 1) {
+        if (!elements[i]) continue;
+        var color = getComputedStyle(elements[i]).backgroundColor;
+        if (isBlankColor(color)) continue;
+        // 半透明色无法直接作为外层底色，交给现有主题默认色兜底。
+        if (/^rgba\(/.test(color) && !/,\s*1\s*\)$/.test(color)) return '';
+        return color;
+      }
+    } catch (error) {
+      // 取色失败不影响高度同步。
+    }
+    return '';
+  }
+
+  function measure() {
+    pending = false;
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+    var body = document.body;
+    if (!body) return;
+    var style = getComputedStyle(body);
+    var height = Math.ceil(Math.max(body.scrollHeight, body.offsetHeight)
+      + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0));
+    // 纪要只量 body。html 的百分比高度会跟随 iframe，叠加内边距后会反复撑高。
+    if (measureRoot) {
+      // 图文网页还要包含折叠到 body 外的首尾边距和小数像素。
+      var root = document.documentElement;
+      var rootHeight = root.getBoundingClientRect ? root.getBoundingClientRect().height : root.offsetHeight;
+      height = Math.max(height, Math.ceil(rootHeight || 0));
+      // 例如 100vh 封面后还有正文，iframe 每次扩高都会让封面再变高。
+      var resizedByParent = window.innerHeight !== lastViewportHeight && window.innerHeight === lastHeight;
+      lastViewportHeight = window.innerHeight;
+      expanding = resizedByParent && height > lastHeight ? expanding + 1 : 0;
+    }
+    var backgroundColor = readBackgroundColor();
+    if (height <= 0 || (height === lastHeight && backgroundColor === lastBackgroundColor)) return;
+    lastHeight = height;
+    lastBackgroundColor = backgroundColor;
+    var layout = {
+      type: RESIZE,
+      height: height,
+      backgroundColor: backgroundColor,
+      state: readState(),
+    };
+    if (expanding >= 2) layout.useViewportHeight = true;
+    window.parent.postMessage(layout, '*');
+  }
+
+  function reportHeight() {
+    if (pending) return;
+    pending = true;
+    // rAF 在后台标签或被节流时可能长期不触发，用定时器兜底解锁，避免闩锁永久卡住。
+    pendingTimer = setTimeout(measure, MEASURE_FALLBACK_DELAY);
+    raf(measure);
+  }
+
+  window.addEventListener('message', function (event) {
+    if (event.source !== window.parent || !event.data || event.data.type !== MEASURE) return;
+    lastHeight = 0;
+    reportHeight();
+  });
+
+  function scrollToAnchor(hash) {
+    if (window.parent === window || !hash || hash.charAt(0) !== '#') return;
+    // 保留原生导航，直接读取浏览器选中的目标；ID 编码、旧式 name 和 :target 语义均由浏览器处理。
+    var target = document.querySelector(':target');
+    if (!target) {
+      var name = hash.slice(1);
+      try { name = decodeURIComponent(name); } catch (error) { /* 保留非标准编码的 ID。 */ }
+      if (name && name.toLowerCase() !== 'top') return;
+    }
+    if (target && !target.getClientRects().length) return;
+    // :target 或正文 hashchange 处理可能展开内容，先同步高度，避免父页按旧高度截断坐标。
+    measure();
+    // 使用正文文档坐标：原生导航可能先滚动旧尺寸的 iframe，全文扩高后内部滚动会归零。
+    var top = target ? target.getBoundingClientRect().top + (window.pageYOffset || 0) : 0;
+    if (target) top -= parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+    if (!isFinite(top)) return;
+    window.parent.postMessage({ type: SCROLL, top: Math.max(0, top) }, '*');
+  }
+
+  if (document.addEventListener) {
+    document.addEventListener('click', function (event) {
+      if (event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var link = event.target;
+      while (link && (!link.tagName || link.tagName.toLowerCase() !== 'a')) link = link.parentNode;
+      if (!link || window.parent === window) return;
+      var previousURL = window.location.href;
+      // 捕获阶段只观察。等正文的 document/window 委托及默认动作完成后再检查是否被取消。
+      setTimeout(function () {
+        if (event.defaultPrevented || window.location.href !== previousURL || link.hasAttribute('download')) return;
+        var base = document.querySelector('base[target]');
+        var target = link.getAttribute('target') || (base && base.getAttribute('target'));
+        if (target && target.toLowerCase() !== '_self') return;
+        var href = link.href;
+        if (typeof href !== 'string' || href !== previousURL) return;
+        var separator = href.indexOf('#');
+        // 只补同一 URL 的重复点击；新的 fragment 由原生导航和 hashchange 处理。
+        if (separator >= 0) scrollToAnchor(href.slice(separator));
+      }, 0);
+    }, true);
+  }
+  window.addEventListener('hashchange', function () {
+    var href = window.location.href;
+    setTimeout(function () {
+      if (window.location.href !== href) return;
+      var separator = href.indexOf('#');
+      // location.hash 无法区分没有 fragment 和空 #；前者保留浏览器的历史位置恢复。
+      if (separator >= 0) scrollToAnchor(href.slice(separator));
+    }, 0);
+  });
+
+  function watchImages() {
+    var images = document.images || [];
+    for (var i = 0; i < images.length; i += 1) {
+      if (images[i].complete || !images[i].addEventListener) continue;
+      images[i].addEventListener('load', reportHeight);
+      images[i].addEventListener('error', reportHeight);
+    }
+  }
+
+  function observe() {
+    if (window.ResizeObserver) {
+      var sizeObserver = new ResizeObserver(reportHeight);
+      sizeObserver.observe(document.documentElement);
+      if (document.body) sizeObserver.observe(document.body);
+    }
+    if (window.MutationObserver) {
+      // 子树变化也要观察：未标注宽高的图片和异步样式都会改变正文高度。
+      new MutationObserver(reportHeight).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme'],
+        childList: true,
+        subtree: true,
+      });
+    }
+    if (window.matchMedia) {
+      var theme = window.matchMedia('(prefers-color-scheme: dark)');
+      if (theme.addEventListener) theme.addEventListener('change', reportHeight);
+      else if (theme.addListener) theme.addListener(reportHeight);
+    }
+    watchImages();
+    reportHeight();
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      document.fonts.ready.then(reportHeight);
+    }
+  }
+
+  if (document.readyState === 'loading' && document.addEventListener) {
+    document.addEventListener('DOMContentLoaded', observe);
+  } else {
+    observe();
+  }
+  window.addEventListener('load', reportHeight);
+  window.addEventListener('resize', reportHeight);
+})(false);</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="content-status" content="substantive">
+<meta name="artifact-kind" content="mixed">
+<title>方案二定主线，二、三款并行修改</title>
+<style>
+:root{
+  --page-bg:#f2f5f9; --card:#ffffff; --card-2:#f5f8fb;
+  --text:#17222e; --text-2:#54637a;
+  --accent:#1f5fd0; --accent-deep:#153f8f; --accent-strong:#174a9e; --accent-soft:#e8effb;
+  --on-accent:#ffffff;
+  --border:#d9e1ea; --border-strong:#b7c5d5;
+  --yellow:#e9bc55; --yellow-ink:#4a3608;
+  --ok:#1a7f4f; --bad:#c0392e;
+  --radius:14px;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --page-bg:#0e141b; --card:#151d27; --card-2:#1a2532;
+    --text:#e8eef5; --text-2:#9cb0c6;
+    --accent:#7fabf5; --accent-deep:#3f6cc2; --accent-strong:#a8c6fa; --accent-soft:#1b2a40;
+    --on-accent:#0b1420;
+    --border:#27323f; --border-strong:#3d4d60;
+    --yellow:#a37f2c; --yellow-ink:#f0e3bd;
+    --ok:#63cc97; --bad:#e08a80;
+  }
+}
+*{box-sizing:border-box}
+html,body{background-color:var(--page-bg)}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;color:var(--text);line-height:1.72;font-size:14.5px}
+.wrap{max-width:880px;margin:0 auto;padding:36px 18px 72px}
+.hero{padding:8px 0 4px}
+.kicker{font-size:13px;font-weight:700;color:var(--accent);letter-spacing:3px;margin:0 0 10px}
+h1{font-size:clamp(24px,5.2vw,33px);line-height:1.28;letter-spacing:.5px;margin:0}
+.lede{margin:12px 0 0;color:var(--text-2);font-size:14.5px;max-width:660px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{font-size:12.5px;color:var(--text-2);border:1px solid var(--border);background:var(--card);padding:5px 12px;border-radius:999px}
+.chip b{color:var(--text);font-weight:600;margin-right:4px}
+.part{margin-top:46px}
+.part-head{display:flex;align-items:baseline;gap:12px;border-bottom:2px solid var(--border);padding-bottom:10px}
+.part-no{font-size:12px;font-weight:700;color:var(--accent);letter-spacing:2px;flex:none}
+.part-head h2{font-size:20px;font-weight:700;margin:0}
+.module{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px 20px 18px;margin-top:16px;box-shadow:0 1px 2px rgba(15,25,40,.05)}
+h3{display:flex;align-items:center;gap:9px;font-size:16.5px;margin:0;line-height:1.4}
+h3:before{content:"";flex:none;width:8px;height:8px;border-radius:2.5px;background:var(--accent)}
+p{margin:9px 0 0}
+ul.dash{list-style:none;padding:0;margin:12px 0 0}
+.dash li{position:relative;padding-left:16px;margin:7px 0}
+.dash li:before{content:"";position:absolute;left:2px;top:.72em;width:7px;height:2px;background:var(--accent);border-radius:1px}
+b{font-weight:650}
+.kw{color:var(--accent-strong);font-weight:650}
+.insight{margin-top:16px;padding:11px 14px;background:var(--accent-soft);border-left:3px solid var(--accent);border-radius:0 10px 10px 0;font-size:13.2px;color:var(--text-2)}
+.insight b{color:var(--accent-strong);font-weight:700;margin-right:8px;font-size:12px;letter-spacing:2px}
+.note{font-size:12.8px;color:var(--text-2);margin-top:10px}
+figure{margin:0}
+.scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:14px}
+.scrollx svg{display:block;margin:0 auto}
+.scr-hint{display:none;font-size:11.5px;color:var(--text-2);margin-top:6px;text-align:right}
+@media(max-width:660px){.scr-hint{display:block}}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:14px}
+th{background:var(--card-2);text-align:left;font-weight:600;color:var(--text-2);font-size:12.5px}
+th,td{padding:9px 12px;border:1px solid var(--border);vertical-align:top;line-height:1.6}
+.vtag{display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:600;margin-top:4px}
+.v-main{background:var(--accent);color:var(--on-accent)}
+.v-src{background:var(--accent-soft);color:var(--accent-strong)}
+.v-hold{background:var(--card-2);color:var(--text-2);border:1px solid var(--border)}
+.mk-card{fill:var(--card);stroke:var(--border-strong);stroke-width:1.5}
+.mk-card2{fill:var(--card-2);stroke:var(--border-strong);stroke-width:1.5}
+.mk-soft{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.4;stroke-dasharray:5 4}
+.mk-accent{fill:var(--accent)}
+.mk-deep{fill:var(--accent-deep)}
+.mk-ink{fill:var(--ink,#17222e)}
+@media (prefers-color-scheme: dark){.mk-ink{fill:#0b1016}}
+.mk-grayfill{fill:var(--border-strong)}
+.mk-tooth{fill:var(--border-strong)}
+.mk-okfill{fill:var(--ok)}
+.y-fill{fill:var(--yellow)}
+.y-text{fill:var(--yellow-ink);font-size:12.5px;font-weight:600}
+.t-light{fill:#eef3f9;font-size:12.5px;font-weight:600}
+.s-t{fill:var(--text);font-size:14px;font-weight:700}
+.s-t2{fill:var(--text);font-size:13px;font-weight:600}
+.s-sub{fill:var(--text-2);font-size:11.5px}
+.s-lab{fill:var(--text-2);font-size:12.5px}
+.s-acc{fill:var(--accent-strong);font-size:12.5px;font-weight:600}
+.s-line{stroke:var(--border-strong);stroke-width:1.3;fill:none}
+.s-dash{stroke:var(--border);stroke-width:1.5;stroke-dasharray:4 5;fill:none}
+.s-tick{stroke:var(--text-2);stroke-width:1.5}
+.s-arr{stroke:var(--accent);stroke-width:2.3;fill:none}
+.s-arr-gray{stroke:var(--text-2);stroke-width:2;fill:none}
+.s-acc-line{stroke:var(--accent);stroke-width:1.8;opacity:.5}
+.s-acc-stroke{fill:none;stroke:var(--accent);stroke-width:2}
+.s-ghost-stroke{fill:none;stroke:var(--border-strong);stroke-width:1.5;stroke-dasharray:4 4}
+.st-ct{fill:var(--on-accent);font-size:15px;font-weight:700}
+.st-ct2{fill:var(--on-accent);font-size:11.5px;opacity:.82}
+.led{fill:#f5a83c}
+.grip{fill:var(--on-accent);opacity:.5}
+.mk-excl{fill:none;stroke:var(--border-strong);stroke-width:1.5;stroke-dasharray:6 5}
+.pHatch{stroke:var(--border-strong);stroke-width:2}
+.clip{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;stroke-dasharray:5 4}
+.mArr{fill:var(--accent)}
+.mGray{fill:var(--text-2)}
+#detHandle{transform-box:view-box;transform-origin:160px 190px;transition:transform .42s cubic-bezier(.3,1.25,.5,1)}
+#detPin{transform-box:view-box;transition:transform .16s ease}
+#detPin.down{transform:translateX(-12px)}
+#detClick{opacity:0;transition:opacity .45s}
+#detClick.show{opacity:1;transition:opacity .04s}
+.s-click{fill:var(--ok);font-size:14px;font-weight:700}
+.detent{display:flex;gap:18px;align-items:center;margin-top:14px;user-select:none;-webkit-user-select:none}
+.dsvg{flex:1;min-width:0;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.dsvg svg{min-width:440px;width:100%;height:auto;display:block}
+.ctrl{flex:none;width:205px;display:flex;flex-direction:column;gap:12px}
+@media(max-width:640px){.detent{flex-direction:column;align-items:stretch}.ctrl{width:auto}}
+.btn{appearance:none;border:none;background:var(--accent);color:var(--on-accent);border-radius:10px;padding:11px 16px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;touch-action:manipulation}
+.btn:active{filter:brightness(.9)}
+.achips{display:flex;gap:8px}
+.achip{appearance:none;border:1px solid var(--border);background:var(--card);border-radius:8px;padding:6px 11px;font-size:13px;cursor:pointer;color:var(--text);font-family:inherit;touch-action:manipulation}
+.achip.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
+.readout{display:flex;flex-direction:column;gap:4px;font-size:13px;background:var(--card-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.readout b{font-size:15px}
+#detState{font-size:12.5px;color:var(--text-2)}
+#detState.locked{color:var(--ok)}
+.ctrl-hint{font-size:11.8px;color:var(--text-2);margin:0}
+.hgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+@media(max-width:620px){.hgrid{grid-template-columns:1fr;max-width:340px}}
+.hcard{appearance:none;border:1px solid var(--border);background:var(--card-2);border-radius:12px;padding:12px 10px 14px;cursor:pointer;text-align:center;font:inherit;color:var(--text);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.hcard:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hcard.off{border-color:var(--accent);border-style:dashed}
+.hcard svg{width:100%;height:auto;display:block}
+.handle{transition:opacity .25s}
+.hcard.off .handle{opacity:.13;stroke-dasharray:3 5}
+.hname{display:block;font-weight:600;font-size:13.5px;margin-top:8px}
+.tags{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:7px}
+.tag{display:inline-block;font-size:11px;color:var(--accent-strong);background:var(--accent-soft);padding:2px 9px;border-radius:999px}
+.hint{display:block;font-size:10.5px;color:var(--text-2);margin-top:8px;opacity:.8}
+.swrow{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
+.swg{flex:1;min-width:150px;background:var(--card-2);border:1px solid var(--border);border-radius:12px;padding:14px;text-align:center}
+.swpair{display:flex;gap:6px;justify-content:center}
+.swpair i{width:34px;height:34px;border-radius:9px;border:1px solid var(--border);display:block}
+.swlab{font-size:13px;margin-top:9px;font-weight:600}
+.swlab span{display:block;font-size:11.5px;color:var(--text-2);font-weight:400;margin-top:2px}
+em.v-ok{font-style:normal;color:var(--ok);font-size:12px;margin-left:4px}
+em.v-bad{font-style:normal;color:var(--bad);font-size:12px;margin-left:4px}
+.tl{list-style:none;position:relative;padding:2px 0 0 26px;margin:14px 0 0}
+.tl:before{content:"";position:absolute;left:8px;top:10px;bottom:12px;width:2px;background:var(--border)}
+.tl li{position:relative;padding:0 0 15px}
+.tl li:last-child{padding-bottom:2px}
+.tl li:before{content:"";position:absolute;left:-24px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.tl-t{font-weight:650;font-size:14.5px}
+.tl p{margin:2px 0 0;font-size:13px;color:var(--text-2)}
+@media(max-width:560px){table{font-size:12.8px}th,td{padding:8px 9px}}
+</style>
+<style id="recording-agent-mobile-safety">
+/* Component-name-agnostic mobile safety net.
+   Structural guarantees are expressed against CSS Grid/Flex behaviour and
+   generic attribute hooks rather than a fixed class vocabulary, so generating
+   models may invent component names freely for any recording type. */
+*, *::before, *::after { box-sizing: border-box; }
+html { width: 100%; min-width: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { width: 100%; min-width: 0; margin: 0; overflow-wrap: break-word; }
+main, header, footer, nav, section, article, aside, figure, div, ul, ol, li, dl, dd, details { min-width: 0; }
+img, picture, video, canvas, svg { display: block; max-width: 100%; height: auto; }
+pre, code, kbd, samp { max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+h1, h2, h3, h4, h5, h6, p, li, td, th, dt, dd, blockquote, figcaption { overflow-wrap: anywhere; }
+input, textarea, select, button { max-width: 100%; font: inherit; }
+/* Any table gets a scroll container by intent or by generic hook. */
+.table-scroll, .table-wrap, .matrix-wrap, [data-table-scroll], [data-scroll-x] {
+  max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+}
+.table-scroll > table, .table-wrap > table, .matrix-wrap > table,
+[data-table-scroll] > table, [data-scroll-x] > table { margin: 0; }
+/* Numbered step rows: keep body copy out of the counter track. */
+.step-item, [data-step-item] { grid-template-columns: 32px minmax(0, 1fr) !important; }
+.step-item::before, [data-step-item]::before { grid-column: 1 !important; grid-row: 1 !important; }
+.step-item > :empty, [data-step-item] > :empty { display: none !important; }
+.step-item > *, [data-step-item] > * { grid-column: 2 !important; min-width: 0 !important; }
+.data-value, .metric-value, [data-value] { max-width: 100%; font-variant-numeric: tabular-nums; }
+/* A single surviving child of ANY grid spans the full row. Applied to every
+   element that declares a grid, so unknown component names are covered too. */
+[class*="grid"] > :only-child,
+[class*="board"] > :only-child,
+[class*="cluster"] > :only-child,
+[class*="row"] > :only-child,
+[class*="split"] > :only-child,
+[class*="cols"] > :only-child,
+[class*="columns"] > :only-child,
+[class*="layout"] > :only-child,
+[class*="panel"] > :only-child,
+[data-grid] > :only-child,
+[data-cols] > :only-child {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+}
+@media (max-width: 600px) {
+  body { font-size: 14.5px !important; line-height: 1.62 !important; }
+  :where(body > main, body > .report-shell, body > .report, body > .container, body > [data-shell]) {
+    width: calc(100% - 40px) !important;
+    max-width: 100% !important;
+    margin-inline: auto !important;
+  }
+  h1 { font-size: 29px !important; line-height: 1.22 !important; letter-spacing: 0 !important; }
+  h2 { font-size: 22px !important; line-height: 1.3 !important; letter-spacing: 0 !important; }
+  h3 { font-size: 16px !important; line-height: 1.42 !important; letter-spacing: 0 !important; }
+  /* Generic collapse: every multi-column grid becomes single column unless it
+     explicitly opts into staying paired (data-keep-columns) or is a table. */
+  [class*="grid"]:not([data-keep-columns]),
+  [class*="board"]:not([data-keep-columns]),
+  [class*="split"]:not([data-keep-columns]),
+  [class*="cols"]:not([data-keep-columns]),
+  [class*="columns"]:not([data-keep-columns]),
+  [class*="layout"]:not([data-keep-columns]),
+  [data-grid]:not([data-keep-columns]) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  /* Compact numeric clusters may stay two-up, but a trailing odd card must
+     span both columns so no empty half-row is left on narrow screens. */
+  [data-keep-columns] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  [data-keep-columns] > :last-child:nth-child(odd) { grid-column: 1 / -1 !important; }
+  [data-span-all], [data-value-kind="formula"], [data-value-kind="range"] { grid-column: 1 / -1 !important; }
+  /* Horizontal flows become vertical. */
+  [class*="flow"], [class*="chain"], [class*="timeline"] { flex-direction: column !important; }
+  [class*="arrow"] { transform: rotate(90deg); min-height: 16px !important; }
+  table { font-size: 12.5px; }
+  th, td { padding: 9px 8px !important; }
+  nav { max-width: 100%; }
+  nav[data-scrollable] { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; }
+  button, summary, [role="button"] { min-width: 44px; min-height: 44px; }
+  nav a { display: inline-flex; min-width: 44px; min-height: 44px; padding: 6px 10px !important; align-items: center; justify-content: center; font-size: 12.5px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+</style>
+<style id="recording-agent-first-viewport-safety">
+body > :first-child { margin-top: 0 !important; }
+:where(body, body > main, [class*="shell"], [class*="container"]) > :where(
+  [class*="hero"], [class*="cover"], [data-hero]
+):first-child {
+  min-height: auto !important;
+  max-height: none !important;
+  margin-top: 0 !important;
+  padding-top: min(40px, 8vw) !important;
+}
+@media (max-width: 600px) {
+  :where(body, body > main, [class*="shell"], [class*="container"]) > :where(
+    [class*="hero"], [class*="cover"], [data-hero]
+  ):first-child { padding-top: 20px !important; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <p class="kicker">设计评审纪要 · 手提洗车机</p>
+  <h1>方案二定主线，二、三款并行修改</h1>
+  <p class="lede">三款外观方案现场评审收敛：方案二更大气、延续性最好，定为家族化主线；出风口面取自方案三，二、三款并行修改后打手板喷色验证；方案一暂缓。手柄、LED、logo 工艺、配色与空压机、内销方向一并落定。</p>
+  <div class="chips">
+    <span class="chip"><b>对象</b>手提洗车机 · 三款外观方案</span>
+    <span class="chip"><b>复审</b>下周二会面</span>
+    <span class="chip"><b>目标</b>年前收尾</span>
+    <span class="chip"><b>方式</b>现场改图 + 手板喷色</span>
+  </div>
+</header>
+
+<section class="part">
+  <div class="part-head"><span class="part-no">PART 1</span><h2>方案评审与修改</h2></div>
+
+  <section class="module">
+    <h3>三方案结论对照</h3>
+    <figure data-visual-id="scheme-verdict-matrix" data-visual-title="三方案评审结论对照" data-visual-type="对照矩阵" data-visual-relation="方案二为主线，方案三供部件并同步修改，方案一暂缓" data-visual-source="我是自己是更倾向于第二款，第二款更大气…反正现在让你选的话，你选第三款…先放在那里">
+      <div class="table-wrap"><table>
+        <thead><tr><th style="width:22%">方案</th><th style="width:18%">结论</th><th>关键依据</th></tr></thead>
+        <tbody>
+          <tr><td><b>方案二</b><br><span class="vtag v-main">家族化主线</span></td><td>推进修改后锁定</td><td>更大气、<b>延续性最好</b>；侧边刀翼带“蝙蝠侠”感；翻折手柄更适配；贴合此前“对半开”的分件理念</td></tr>
+          <tr><td><b>方案三</b><br><span class="vtag v-src">部件来源</span></td><td>同步修改</td><td><b>出风口面移入方案二</b>；黄色面改宽后“也很大气”；改动余地更大；延大件（手推洗车机）难，延小件（锂电洗车枪、电池包机型）好做</td></tr>
+          <tr><td><b>方案一</b><br><span class="vtag v-hold">暂缓</span></td><td>先放置</td><td>二、三款改完后再定先做哪款；届时纳入同一语言就轻松了</td></tr>
+        </tbody>
+      </table></div>
+    </figure>
+    <p class="note">评审路径：按胡俊斌与方博的意见，先推方案二风格。</p>
+    <p class="insight"><b>洞察</b>三款都花了心思、单看“都还不错”；真正的取舍标准是后续产品线的延展性——方案二最能延成系列，方案一因此暂缓。</p>
+  </section>
+
+  <section class="module">
+    <h3>方案二修改清单</h3>
+    <div class="scrollx">
+      <svg viewBox="0 0 680 400" role="img" aria-label="方案二修改指令示意" style="min-width:580px" data-visual-id="scheme-adjustments" data-visual-title="方案二修改指令示意" data-visual-type="结构示意图" data-visual-relation="底部整线下降、后部主要下沉加宽、前部微降、锐角去除导角加大、出风口面取自方案三" data-visual-source="底部那个全部要降…锐角全部要去掉…把那个面放到第二个方案那边去…主要是降后面那部分">
+        <defs>
+          <marker id="mA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10Z" class="mArr"></path></marker>
+          <marker id="mB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10Z" class="mGray"></path></marker>
+        </defs>
+        <line x1="60" y1="344" x2="640" y2="344" class="s-dash"></line>
+        <rect x="120" y="66" width="132" height="28" rx="14" class="s-ghost-stroke"></rect>
+        <text x="186" y="85" text-anchor="middle" class="s-sub">右视图待补做</text>
+        <rect x="120" y="112" width="460" height="112" rx="26" class="mk-card"></rect>
+        <circle cx="205" cy="168" r="38" class="mk-card2"></circle>
+        <circle cx="205" cy="168" r="13" class="mk-ink"></circle>
+        <rect x="465" y="132" width="88" height="64" rx="8" class="mk-soft"></rect>
+        <line x1="474" y1="188" x2="534" y2="140" class="s-acc-line"></line>
+        <line x1="498" y1="192" x2="548" y2="150" class="s-acc-line"></line>
+        <line x1="509" y1="130" x2="509" y2="104" class="s-line"></line>
+        <text x="509" y="94" text-anchor="middle" class="s-acc">出风口面 ← 方案三</text>
+        <circle cx="580" cy="112" r="9" class="s-acc-stroke"></circle>
+        <text x="598" y="86" class="s-lab">锐角去除</text>
+        <text x="598" y="103" class="s-lab">导角加大</text>
+        <rect x="120" y="228" width="460" height="78" rx="10" class="y-fill"></rect>
+        <text x="150" y="272" class="y-text">黄色面 · 加宽</text>
+        <rect x="120" y="306" width="460" height="34" rx="10" class="mk-ink"></rect>
+        <text x="150" y="328" class="t-light">黑色 · 变小</text>
+        <text x="100" y="256" text-anchor="end" class="s-lab">前部微降</text>
+        <line x1="108" y1="262" x2="108" y2="280" class="s-arr-gray" marker-end="url(#mB)"></line>
+        <line x1="600" y1="248" x2="600" y2="298" class="s-arr" marker-end="url(#mA)"></line>
+        <text x="610" y="256" class="s-acc">后部下沉</text>
+        <text x="610" y="273" class="s-acc">+ 加宽</text>
+        <line x1="350" y1="348" x2="350" y2="370" class="s-arr" marker-end="url(#mA)"></line>
+        <text x="350" y="392" text-anchor="middle" class="s-t">底部整线下降 · 黄色面加宽 · 黑色变小</text>
+      </svg>
+    </div>
+    <p class="scr-hint">← 左右滑动查看 →</p>
+    <ul class="dash">
+      <li><b>底部整线下降</b>：黄色面加宽、黑色变小；<b>后面是主要下沉区</b>并加宽，整体也可略回缩，底缘可做圆</li>
+      <li><b>前部只微降</b>：电机是圆的、底部悬空，降多会不稳</li>
+      <li><b>锐角全部去掉</b>，导角加大、打平衔接；导角与斜面放多大是难点，修出来再看</li>
+      <li><b>出风口面取自方案三</b></li>
+      <li>底部黑色不要整块平面：层次错落；过宽处两头收进、脚下外扩</li>
+      <li>底环按二、三方案再修一遍，凹深可修浅一点</li>
+      <li>补做右视图；手柄继续修，还没到理想状态</li>
+    </ul>
+    <p class="insight"><b>洞察</b>现有渲染已是设计端连夜逐棱修过的版本——“人眼很毒，一处不对就能看出来”。现场反复移面、遮把手，为的是把“改太多、没方向”收敛成清晰思路。</p>
+  </section>
+
+  <section class="module">
+    <h3>可折叠手柄：立起来的卖点</h3>
+    <div class="scrollx">
+      <svg viewBox="0 0 680 330" role="img" aria-label="可折叠手柄与LED布置示意" style="min-width:580px" data-visual-id="handle-schematic" data-visual-title="可折叠手柄与 LED 布置示意" data-visual-type="结构示意图" data-visual-relation="手柄加高加粗、定位销立起陈列；LED 布两侧大侧面各一排；折后包装最小" data-visual-source="做个定位销能让它立起来…这个侧面大侧面增加一点厚度…包装尺寸肯定是最小的">
+        <defs>
+          <marker id="mA2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10Z" class="mArr"></path></marker>
+        </defs>
+        <text x="170" y="28" text-anchor="middle" class="s-t">① 立起陈列</text>
+        <text x="170" y="46" text-anchor="middle" class="s-sub">定位销限位 · 展会门店立放可见</text>
+        <line x1="40" y1="300" x2="300" y2="300" class="s-line" opacity=".6"></line>
+        <rect x="70" y="190" width="200" height="104" rx="16" class="mk-card"></rect>
+        <circle cx="115" cy="232" r="26" class="mk-card2"></circle>
+        <circle cx="115" cy="232" r="9" class="mk-ink"></circle>
+        <rect x="56" y="244" width="16" height="24" rx="4" class="mk-grayfill"></rect>
+        <circle cx="105" cy="290" r="10" class="mk-ink"></circle>
+        <circle cx="232" cy="290" r="10" class="mk-ink"></circle>
+        <rect x="142" y="74" width="56" height="122" rx="26" class="mk-accent"></rect>
+        <polygon points="198,82 222,96 222,192 198,196" class="mk-deep"></polygon>
+        <circle class="led" cx="210" cy="112" r="3.5"></circle>
+        <circle class="led" cx="210" cy="136" r="3.5"></circle>
+        <circle class="led" cx="210" cy="160" r="3.5"></circle>
+        <circle cx="206" cy="200" r="4.5" class="mk-ink"></circle>
+        <line x1="211" y1="203" x2="246" y2="219" class="s-line"></line>
+        <text x="250" y="224" class="s-lab">定位销</text>
+        <text x="170" y="322" text-anchor="middle" class="s-sub">灯珠布两侧大面，顶部方案已否决</text>
+        <line x1="340" y1="64" x2="340" y2="300" class="s-dash"></line>
+        <text x="510" y="28" text-anchor="middle" class="s-t">② 翻折收纳</text>
+        <text x="510" y="46" text-anchor="middle" class="s-sub">向机身翻折收纳</text>
+        <line x1="380" y1="300" x2="640" y2="300" class="s-line" opacity=".6"></line>
+        <rect x="410" y="190" width="200" height="104" rx="16" class="mk-card"></rect>
+        <circle cx="455" cy="232" r="26" class="mk-card2"></circle>
+        <circle cx="455" cy="232" r="9" class="mk-ink"></circle>
+        <rect x="396" y="244" width="16" height="24" rx="4" class="mk-grayfill"></rect>
+        <circle cx="445" cy="290" r="10" class="mk-ink"></circle>
+        <circle cx="572" cy="290" r="10" class="mk-ink"></circle>
+        <rect x="482" y="80" width="56" height="112" rx="26" class="mk-card" stroke-dasharray="5 5" fill="none" opacity=".9"></rect>
+        <g transform="rotate(-4 508 168)"><rect x="430" y="150" width="156" height="38" rx="19" class="mk-accent"></rect></g>
+        <path d="M545,80 Q604,92 592,146" class="s-arr" marker-end="url(#mA2)"></path>
+        <text x="610" y="116" class="s-lab">翻折</text>
+        <text x="510" y="322" text-anchor="middle" class="s-sub">折后包装尺寸最小 · 翻折更适配方案二</text>
+      </svg>
+    </div>
+    <p class="scr-hint">← 左右滑动查看 →</p>
+    <ul class="dash">
+      <li><b>加高加粗</b>：展会、门店立放一眼可见——“手柄这么粗这么高，空间就有了”，古怪一点没关系</li>
+      <li><b>定位销</b>让手柄立住，立起后自动限位</li>
+      <li>向下翻折会增大体积，本方案<b>折后包装尺寸仍最小</b></li>
+      <li><b>LED 照明</b>：手柄内做两颗灯珠（钢珠顶入式），洗车光线不足时用；评审判断“老外会喜欢”</li>
+      <li>灯位：<b>两侧大侧面各一排</b>（顶部方案已否决），大侧面相应增加厚度</li>
+      <li>材质两条路线：塑料手柄 / 金属管手柄（见 Part 2 管材对照）</li>
+    </ul>
+  </section>
+
+  <section class="module">
+    <h3>手柄角度限位机构</h3>
+    <div class="detent">
+      <div class="dsvg">
+        <svg viewBox="0 0 440 290" role="img" aria-label="角度限位机构交互示意" data-visual-id="angle-detent-demo" data-visual-title="手柄角度限位交互示意" data-visual-type="交互示意图" data-visual-relation="弹簧顶起钢片卡住斜齿，按下可转、松手弹回锁定，20°/40°/80° 均可停" data-visual-source="用一个钢片一个弹簧弹起来…每个角度都好听的；调整角度要么20°40°80°">
+          <path d="M160,30 A160,160 0 0 1 317.6,162.2" class="s-dash"></path>
+          <line x1="160" y1="40" x2="160" y2="30" class="s-tick"></line>
+          <line x1="211.3" y1="49.1" x2="214.7" y2="39.7" class="s-tick"></line>
+          <line x1="256.4" y1="75.1" x2="262.8" y2="67.5" class="s-tick"></line>
+          <line x1="307.7" y1="164" x2="317.6" y2="162.2" class="s-tick"></line>
+          <text id="lb0" x="160" y="20" text-anchor="middle" class="s-lab">0°</text>
+          <text id="lb1" x="224" y="34" text-anchor="middle" class="s-lab">20°</text>
+          <text id="lb2" x="272" y="60" text-anchor="middle" class="s-lab">40°</text>
+          <text id="lb3" x="330" y="156" text-anchor="middle" class="s-lab">80°</text>
+          <circle cx="160" cy="190" r="46" class="mk-card2" stroke-width="2"></circle>
+          <path class="mk-tooth" d="M152.8,144.6 L160,132 L163.2,144.1 Z"></path>
+          <path class="mk-tooth" d="M168.8,144.9 L179.8,135.5 L178.7,148 Z"></path>
+          <path class="mk-tooth" d="M183.7,150.6 L197.3,145.6 L192,156.9 Z"></path>
+          <path class="mk-tooth" d="M195.7,161 L210.2,161 L201.3,169.8 Z"></path>
+          <path class="mk-tooth" d="M203.5,175 L217.1,179.9 L205.7,185.2 Z"></path>
+          <circle cx="160" cy="190" r="7" class="mk-ink"></circle>
+          <text x="160" y="258" text-anchor="middle" class="s-sub">齿盘 · 斜齿</text>
+          <text x="86" y="62" text-anchor="end" class="s-lab">手柄</text>
+          <line x1="92" y1="58" x2="144" y2="56" class="s-line"></line>
+          <g id="detHandle">
+            <rect x="148" y="46" width="24" height="106" rx="12" class="mk-accent"></rect>
+            <rect x="152" y="66" width="16" height="3" rx="1.5" class="grip"></rect>
+            <rect x="152" y="76" width="16" height="3" rx="1.5" class="grip"></rect>
+          </g>
+          <rect x="286" y="172" width="8" height="36" rx="2" class="mk-grayfill"></rect>
+          <path d="M226,190 L238,176 L250,204 L262,176 L274,204 L286,190" class="s-lab" stroke="var(--text-2)" stroke-width="2" fill="none"></path>
+          <g id="detPin"><rect x="212" y="180" width="30" height="20" rx="4" class="mk-ink"></rect></g>
+          <text x="227" y="170" text-anchor="middle" class="s-sub">钢片</text>
+          <text x="256" y="168" text-anchor="middle" class="s-sub">弹簧</text>
+          <text id="detClick" x="258" y="142" text-anchor="middle" class="s-click">咔！</text>
+        </svg>
+      </div>
+      <div class="ctrl">
+        <button id="detBtn" class="btn" type="button">按住转动</button>
+        <div class="achips">
+          <button class="achip on" type="button" data-a="0">0°</button>
+          <button class="achip" type="button" data-a="20">20°</button>
+          <button class="achip" type="button" data-a="40">40°</button>
+          <button class="achip" type="button" data-a="80">80°</button>
+        </div>
+        <div class="readout"><span>角度 <b id="detAngle">0°</b></span><span id="detState" class="locked">锁定 · 钢片弹回卡住齿位</span></div>
+        <p class="ctrl-hint">按住按钮或点角度档：钢片被压下、手柄转过一档；松手弹回锁定，任意角度都能停。</p>
+      </div>
+    </div>
+    <ul class="dash">
+      <li>参考锂电风扇的俯仰结构：直口内钢片被弹簧顶起，卡在<b>带斜角的齿位</b>上</li>
+      <li>转动时压下越过，松手弹回限位——像棘轮的“咔哒”手感，每个角度都好听</li>
+      <li>档位示例：<b>20° / 40° / 80°</b>；是否需要角度可调，按客户需求评估</li>
+    </ul>
+  </section>
+
+  <section class="module">
+    <h3>把手隐藏对比</h3>
+    <div class="hgrid" data-grid="">
+      <button class="hcard" type="button" aria-pressed="false">
+        <svg viewBox="0 0 200 150" aria-hidden="true">
+          <path class="handle" d="M68,54 C68,20 132,20 132,54" fill="none" stroke="var(--accent)" stroke-width="11" stroke-linecap="round"></path>
+          <rect x="30" y="52" width="140" height="66" rx="14" class="mk-card"></rect>
+          <rect x="168" y="72" width="14" height="22" rx="4" class="mk-grayfill"></rect>
+          <circle cx="62" cy="118" r="9" class="mk-ink"></circle>
+          <circle cx="140" cy="118" r="9" class="mk-ink"></circle>
+        </svg>
+        <span class="hname">方案一</span>
+        <span class="tags"><span class="tag">隐藏后更好看</span></span>
+        <span class="hint">点按遮住 / 显示把手</span>
+      </button>
+      <button class="hcard" type="button" aria-pressed="false">
+        <svg viewBox="0 0 200 150" aria-hidden="true">
+          <path class="handle" d="M68,54 C68,20 132,20 132,54" fill="none" stroke="var(--accent)" stroke-width="11" stroke-linecap="round"></path>
+          <rect x="30" y="52" width="140" height="66" rx="14" class="mk-card"></rect>
+          <polygon points="36,64 6,50 14,90" class="mk-grayfill"></polygon>
+          <polygon points="164,64 194,50 186,90" class="mk-grayfill"></polygon>
+          <circle cx="62" cy="118" r="9" class="mk-ink"></circle>
+          <circle cx="140" cy="118" r="9" class="mk-ink"></circle>
+        </svg>
+        <span class="hname">方案二</span>
+        <span class="tags"><span class="tag">主线方案</span></span>
+        <span class="hint">点按遮住 / 显示把手</span>
+      </button>
+      <button class="hcard" type="button" aria-pressed="false">
+        <svg viewBox="0 0 200 150" aria-hidden="true">
+          <path class="handle" d="M68,54 C68,20 132,20 132,54" fill="none" stroke="var(--accent)" stroke-width="11" stroke-linecap="round"></path>
+          <polygon points="52,50 148,50 170,68 170,102 148,120 52,120 30,102 30,68" class="mk-card"></polygon>
+          <rect x="168" y="72" width="14" height="22" rx="4" class="mk-grayfill"></rect>
+          <circle cx="64" cy="120" r="9" class="mk-ink"></circle>
+          <circle cx="138" cy="120" r="9" class="mk-ink"></circle>
+        </svg>
+        <span class="hname">方案三</span>
+        <span class="tags"><span class="tag">隐藏后更好看</span><span class="tag">可套方案二手柄</span></span>
+        <span class="hint">点按遮住 / 显示把手</span>
+      </button>
+    </div>
+    <ul class="dash">
+      <li>起因：两根斜线之间的<b>外露把手看着奇怪</b>，现场逐款“遮一下”对比</li>
+      <li>结果：方案一、三把手<b>隐藏后明显更好看</b>；方案三套用方案二手柄也不难看</li>
+      <li>方案二、三的手柄分别为 <b>H 型与 X 型</b>，以现场对照为准</li>
+      <li>方案三底部黑色部分还要再修掉一些</li>
+    </ul>
+  </section>
+
+  <section class="module">
+    <h3>背面挂墙收纳</h3>
+    <div class="scrollx">
+      <svg viewBox="0 0 460 216" role="img" aria-label="背面卡扣框挂墙示意" style="min-width:420px" data-visual-id="wall-mount-clip" data-visual-title="背面卡扣框挂墙示意" data-visual-type="结构示意图" data-visual-relation="挂墙选背面，做两个卡扣框，取挂方便、容易收纳" data-visual-source="我觉得用用背后来…做两个卡扣框放进去…容易收纳">
+        <defs>
+          <pattern id="hatchP" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="9" class="pHatch"></line>
+          </pattern>
+        </defs>
+        <rect x="52" y="24" width="356" height="16" fill="url(#hatchP)"></rect>
+        <text x="52" y="16" class="s-sub">墙面</text>
+        <rect x="130" y="40" width="200" height="140" rx="16" class="mk-card"></rect>
+        <rect x="165" y="30" width="46" height="62" rx="8" class="clip"></rect>
+        <rect x="249" y="30" width="46" height="62" rx="8" class="clip"></rect>
+        <line x1="297" y1="58" x2="324" y2="64" class="s-line"></line>
+        <text x="328" y="68" class="s-lab">卡扣框 × 2</text>
+        <text x="230" y="206" text-anchor="middle" class="s-sub">挂在背面 · 取挂方便，容易收纳</text>
+      </svg>
+    </div>
+    <ul class="dash">
+      <li>挂墙方式选<b>背面方案</b>：做两个卡扣框，嵌入即挂</li>
+      <li>卡扣框要在外观三维里按<b>建模方式</b>建出来</li>
+    </ul>
+  </section>
+
+  <section class="module">
+    <h3>泵头机与配套细节</h3>
+    <ul class="dash">
+      <li><b>电容盒</b>：现款太普通，加弧线流线型重做</li>
+      <li><b>风罩</b>：改磨砂暗面；高光好看，但塑料<b>缩水印风险大</b></li>
+      <li><b>把手</b>：供应商标配同款把手，弯腰来回拖很费劲——配拉杆/把手后不用弯腰</li>
+      <li><b>防倒</b>：可做下沉式，强度与工艺上可行</li>
+      <li><b>轮子</b>：设计轱辘时把易用性想进去，直接开模做出来</li>
+      <li><b>机型延伸</b>：推车款与拉杆款同步规划，铝合金拉杆留直口接口</li>
+    </ul>
+  </section>
+</section>
+
+<section class="part">
+  <div class="part-head"><span class="part-no">PART 2</span><h2>材料工艺与成本</h2></div>
+
+  <section class="module">
+    <h3>logo 标牌工艺与换标</h3>
+    <figure data-visual-id="logo-process-compare" data-visual-title="logo 标牌工艺对照" data-visual-type="对照矩阵" data-visual-relation="镜面填漆最牢但贵，UV 最省，灌胶为滴胶，两次注塑用于雷亚坦克" data-visual-source="做成镜面油漆填进去一烘抠不掉…UV是打上去的…它是灌胶…这个logo要1万多">
+      <div class="table-wrap"><table>
+        <thead><tr><th style="width:22%">工艺</th><th>特点</th><th style="width:34%">成本与适用</th></tr></thead>
+        <tbody>
+          <tr><td><b>镜面填漆</b></td><td>漆灌入后烘干，抠不掉、颜色可选</td><td>偏高（logo 模具约 <b>1 万多</b>）；最牢固</td></tr>
+          <tr><td><b>UV 打印</b></td><td>光面上直接打印</td><td>最省；外贸几百台试单适用</td></tr>
+          <tr><td><b>灌胶（滴胶）</b></td><td>滴胶填充</td><td>按观感需要选</td></tr>
+          <tr><td><b>两次注塑</b></td><td>与壳体一体成型</td><td>雷亚、坦克采用；有量客户自投模具</td></tr>
+        </tbody>
+      </table></div>
+    </figure>
+    <ul class="dash">
+      <li>标牌必须<b>“镶进去”</b>，否则成不了一体</li>
+      <li>logo 面板做<b>滑动型芯</b>：面对几十个客户，都要能换标</li>
+      <li>标牌做在<b>可更换盖</b>上：换标只换整盖；6 颗螺丝从里面打，不变形</li>
+      <li>外贸客户：光面 + UV 即可；几百台试单先 UV，<b>有量的客户自投两次注塑模具</b></li>
+      <li>卡扣无印装配在讨论：打洞式卡扣强度不够，倾向模具内直接卡入、外观无印</li>
+      <li>实操补救：螺丝孔收缩印用<b>标贴盖掉</b></li>
+      <li>面板最终工艺到收尾时再定</li>
+    </ul>
+  </section>
+
+  <section class="module">
+    <h3>ABS 件与模具要点</h3>
+    <ul class="dash">
+      <li><b>强度够</b>：双手压测通过（不达标会变形）；ABS 偏硬、尼龙偏韧，按件选材</li>
+      <li><b>螺丝</b>：钢螺丝太硬，ABS 易泛白、碎裂——螺丝柱放大一点，装配<b>定扭</b>（交工程师）</li>
+      <li><b>模具</b>：注塑模具要投<b>几十万</b>，可外协；新月接头模具外协能省几万</li>
+      <li><b>分件</b>：整块黄色 + 三个装饰件，与泉友大洗车机同做法</li>
+      <li><b>细节</b>：底部小齿轮用 TPE；装饰面可再缩小控成本；孔型用<b>六边形蜂巢</b>，与泉友系列同语言</li>
+    </ul>
+  </section>
+
+  <section class="module">
+    <h3>支撑管材质选择</h3>
+    <figure data-visual-id="pipe-material-compare" data-visual-title="支撑管三种材质对照" data-visual-type="对照矩阵" data-visual-relation="铁管喷塑为首选，不锈钢更高端，铝管没必要；不能生锈是底线" data-visual-source="铝管是没必要用铝管，用铁管就行了…你用不锈钢管更高端…管子不能生锈">
+      <div class="table-wrap"><table>
+        <thead><tr><th style="width:26%">材质</th><th style="width:24%">结论</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><b>铁管 + 喷塑</b></td><td><span class="vtag v-main">首选</span></td><td>喷塑便宜省事</td></tr>
+          <tr><td><b>不锈钢</b></td><td><span class="vtag v-src">高端可选</span></td><td>亮面质感更高级</td></tr>
+          <tr><td><b>铝管</b></td><td><span class="vtag v-hold">没必要</span></td><td>成本高、无必要</td></tr>
+        </tbody>
+      </table></div>
+    </figure>
+    <p class="note">底线：<b>管子不能生锈</b>，防锈 / 氧化发黑处理要做；欧美风金属管成本高，但买家愿意为此花钱。</p>
+  </section>
+
+  <section class="module">
+    <h3>配色与 CMF 规则</h3>
+    <figure class="swrow" data-visual-id="color-simplicity" data-visual-title="简洁风格成立配色" data-visual-type="色板对照" data-visual-relation="简洁造型仅红配白与纯黑成立，多色拼接失败；三品牌同色换标" data-visual-source="你做简洁的只有两种颜色好看，一种红颜色…一种黑颜色…商标换一下">
+      <div class="swg">
+        <div class="swpair"><i style="background:#d0392e"></i><i style="background:#f6f8fb"></i></div>
+        <div class="swlab">红 + 白<em class="v-ok">成立</em><span>红黑亦成立（角磨机类）</span></div>
+      </div>
+      <div class="swg">
+        <div class="swpair"><i style="background:#20262e"></i></div>
+        <div class="swlab">纯黑<em class="v-ok">成立</em><span>干活好干，不怕色差</span></div>
+      </div>
+      <div class="swg">
+        <div class="swpair"><i style="background:#d0392e"></i><i style="background:#2e6fd2"></i><i style="background:#e9bc55"></i><i style="background:#7a4fd0"></i></div>
+        <div class="swlab">多色拼接<em class="v-bad">失败</em><span>外贸多色配出来就不好看</span></div>
+      </div>
+    </figure>
+    <ul class="dash">
+      <li>简洁造型只有<b>红配白、纯黑</b>两套配色成立</li>
+      <li>三个品牌<b>共用一套配色、只换商标</b>；坦克的配色最好看</li>
+      <li>色差规则：<b>不同材质同色必有色差</b>，要回避；亮面与哑光不混搭；拿不准就全黑</li>
+      <li>按键随主体色可避免色差，成本略增；小配件尽量通用、不单独改色</li>
+      <li>CMF：现场照片发<b>陈理明</b>重新搭一遍</li>
+    </ul>
+  </section>
+</section>
+
+<section class="part">
+  <div class="part-head"><span class="part-no">PART 3</span><h2>风格延续与业务方向</h2></div>
+
+  <section class="module">
+    <h3>家族化风格延续</h3>
+    <div class="scrollx">
+      <svg viewBox="0 0 680 352" role="img" aria-label="家族化风格延续关系" style="min-width:580px" data-visual-id="style-family-map" data-visual-title="家族化风格延续关系" data-visual-type="关系图" data-visual-relation="方案二造型语言延至角磨机、洗车机、洗车枪、空压机、电焊机、角轮架；得伟式仅单款" data-visual-source="都要围绕这个方向去做了…一个风格做下来…它只适合单款嘛">
+        <line class="s-line" x1="268" y1="142" x2="158" y2="96"></line>
+        <line class="s-line" x1="412" y1="142" x2="520" y2="96"></line>
+        <line class="s-line" x1="255" y1="170" x2="146" y2="172"></line>
+        <line class="s-line" x1="425" y1="170" x2="534" y2="172"></line>
+        <line class="s-line" x1="285" y1="200" x2="112" y2="238"></line>
+        <line class="s-line" x1="395" y1="200" x2="568" y2="238"></line>
+        <rect x="42" y="52" width="130" height="44" rx="10" class="mk-card"></rect>
+        <text x="107" y="73" text-anchor="middle" class="s-t2">角磨机</text>
+        <text x="107" y="89" text-anchor="middle" class="s-sub">头壳简洁</text>
+        <rect x="508" y="52" width="130" height="44" rx="10" class="mk-card"></rect>
+        <text x="573" y="73" text-anchor="middle" class="s-t2">手推洗车机</text>
+        <text x="573" y="89" text-anchor="middle" class="s-sub">推车·拉杆款同延</text>
+        <rect x="26" y="150" width="120" height="44" rx="10" class="mk-card"></rect>
+        <text x="86" y="171" text-anchor="middle" class="s-t2">角轮架子</text>
+        <text x="86" y="187" text-anchor="middle" class="s-sub">同语言初版已出</text>
+        <rect x="534" y="148" width="130" height="48" rx="10" class="mk-card"></rect>
+        <text x="599" y="170" text-anchor="middle" class="s-t2">锂电洗车枪</text>
+        <text x="599" y="187" text-anchor="middle" class="s-sub">电池包 · 逆变</text>
+        <rect x="42" y="238" width="130" height="44" rx="10" class="mk-card"></rect>
+        <text x="107" y="259" text-anchor="middle" class="s-t2">空压机</text>
+        <text x="107" y="275" text-anchor="middle" class="s-sub">铝线选品</text>
+        <rect x="508" y="238" width="130" height="44" rx="10" class="mk-card"></rect>
+        <text x="573" y="265" text-anchor="middle" class="s-t2">电焊机</text>
+        <rect x="255" y="140" width="170" height="60" rx="14" class="mk-accent"></rect>
+        <text x="340" y="167" text-anchor="middle" class="st-ct">方案二造型语言</text>
+        <text x="340" y="187" text-anchor="middle" class="st-ct2">对半开 · 简洁 · 大气</text>
+        <rect x="205" y="302" width="270" height="38" rx="10" class="mk-excl"></rect>
+        <text x="340" y="326" text-anchor="middle" class="s-lab">欧美肌肉感（得伟式）· 仅适合单款</text>
+      </svg>
+    </div>
+    <p class="scr-hint">← 左右滑动查看 →</p>
+    <p class="note">角轮架子已加班做出初版，要求全部同语言风格，出来才好看。</p>
+  </section>
+
+  <section class="module">
+    <h3>简洁理念与对标</h3>
+    <ul class="dash">
+      <li><b>越是大牌越要简洁</b>：角磨机头壳按此造型做，简洁即霸气</li>
+      <li>对标泉友：线条少、清爽，外贸客户多人问，定位偏高；罗特早期跟随美沃奇的简洁方向</li>
+      <li>欧美肌肉感（得伟式、块面金属）只适合单款；<b>德系思路才能系列化</b></li>
+      <li>教训：锂电工具第三代做了八九个月被毙——新风格要与上一代明显区分</li>
+      <li>方案二贴合此前<b>“对半开”</b>的分件理念</li>
+    </ul>
+    <p class="insight"><b>洞察</b>单款可以玩个性，系列化必须统一语言——所以“延续性”压过单款观感，成为本轮选型的首要标准。</p>
+  </section>
+
+  <section class="module">
+    <h3>空压机铝线选品</h3>
+    <figure data-visual-id="compressor-lineup" data-visual-title="空压机场景选品表" data-visual-type="选品对照表" data-visual-relation="按打钉、喷漆、外墙、气保等场景锁机型，主打 700W 与 900W–1kW 铝线" data-visual-source="打钉就一台小的，大概700多瓦的铝线，再做一台900瓦到1kW的铝线，两三个喷头完成所有">
+      <div class="table-wrap"><table>
+        <thead><tr><th style="width:30%">场景</th><th>机型配置（铝线）</th></tr></thead>
+        <tbody>
+          <tr><td><b>打钉</b></td><td>小型约 <b>700W</b> 一台</td></tr>
+          <tr><td><b>打钉</b></td><td><b>900W–1kW</b> 一台</td></tr>
+          <tr><td><b>喷漆 / 喷涂</b></td><td>两三个喷头覆盖全部需求</td></tr>
+          <tr><td><b>外墙 / 气保</b></td><td>场景在列，机型待表格确认</td></tr>
+        </tbody>
+      </table></div>
+    </figure>
+    <ul class="dash">
+      <li>国内市场已全面转<b>铝线</b>，铜线搞不动；盛帕坚持铜线成了品牌、粉丝多，但量下滑厉害</li>
+      <li>选品逻辑：客户干活时只认那一款，<b>不会有第二种选择</b>——按场景锁机型</li>
+      <li>陈主管的场景选品表格后续发来作参考；客户资源多，可借鉴他那套打法按场景铺开</li>
+    </ul>
+  </section>
+
+  <section class="module">
+    <h3>内销方向与渠道</h3>
+    <ul class="dash">
+      <li><b>汽车锂电平台</b>已想全：冲击扳手、吸尘器、洗车机、照明，含千斤顶带充气泵（样机已回）；以家用车为主</li>
+      <li>印度等市场也在起量：老车多、维修贵</li>
+      <li>方向转向<b>“生活化”</b>场景，不再找工具人产品；清洁品类量大</li>
+      <li>渠道：内销要有主导性销售，先把<b>自媒体</b>做好；外贸来了是锦上添花</li>
+      <li>外贸痛点：这类产品<b>整柜货值偏低</b>，出货意愿不高</li>
+      <li>信心案例：有客户一年 1000 多万、两年 2600 多万，模具费如约赚回</li>
+    </ul>
+  </section>
+
+  <section class="module">
+    <h3>落地节奏与分工</h3>
+    <figure data-visual-id="action-plan" data-visual-title="落地节奏与分工" data-visual-type="流程时间线" data-visual-relation="修改出图→三款同页对比→手板喷色→结构接手→下周二复审，年前收尾" data-visual-source="年前把这个事情结束嘛…喷颜色喷出来看实物…工程师就要接上去了…下周二我们见一面">
+      <ol class="tl">
+        <li><span class="tl-t">修改出图</span><p>设计端按今日意见修改方案二、三；三款截图合成<b>同页对比</b></p></li>
+        <li><span class="tl-t">手板喷色</span><p>定稿方案打实物、喷色——看实物才直观</p></li>
+        <li><span class="tl-t">结构接手</span><p>外观三维已确认打样；螺丝柱、定扭等交工程师</p></li>
+        <li><span class="tl-t">复审定案</span><p><b>下周二</b>会面再核；面板工艺收尾时定</p></li>
+        <li><span class="tl-t">收尾目标</span><p><b>年前结束</b>这件事</p></li>
+      </ol>
+    </figure>
+    <p class="note">同步：电机与泵头由评审方代问供应商；CMF 照片发陈理明重新搭色。</p>
+  </section>
+</section>
+
+</div>
+
+<template id="share-cover"><svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#f2f5f9"></rect>
+  <path d="M466,110 L448,141.2 L412,141.2 L394,110 L412,78.8 L448,78.8 Z" fill="none" stroke="#cdd8e4" stroke-width="3"></path>
+  <path d="M474,196 L463,215 L441,215 L430,196 L441,177 L463,177 Z" fill="none" stroke="#cdd8e4" stroke-width="3"></path>
+  <path d="M100,404 L88,424.8 L64,424.8 L52,404 L64,383.2 L88,383.2 Z" fill="none" stroke="#cdd8e4" stroke-width="3"></path>
+  <path d="M110,150 L103,162.1 L89,162.1 L82,150 L89,137.9 L103,137.9 Z" fill="#1f5fd0"></path>
+  <path d="M206,236 L206,168 Q206,128 256,128 Q306,128 306,168 L306,236" fill="none" stroke="#1f5fd0" stroke-width="24" stroke-linecap="round"></path>
+  <rect x="318" y="142" width="12" height="94" rx="6" fill="#153f8f"></rect>
+  <circle cx="324" cy="160" r="5" fill="#f5a83c"></circle>
+  <circle cx="324" cy="188" r="5" fill="#f5a83c"></circle>
+  <circle cx="324" cy="216" r="5" fill="#f5a83c"></circle>
+  <rect x="146" y="236" width="220" height="132" rx="26" fill="#17222e"></rect>
+  <circle cx="206" cy="272" r="30" fill="#2b3a4c"></circle>
+  <rect x="126" y="296" width="22" height="32" rx="7" fill="#17222e"></rect>
+  <circle cx="196" cy="368" r="16" fill="#17222e"></circle>
+  <circle cx="318" cy="368" r="16" fill="#17222e"></circle>
+</svg></template>
+
+<script>
+(function(){
+  var stops=[0,20,40,80],idx=0;
+  var hd=document.getElementById('detHandle');
+  var pin=document.getElementById('detPin');
+  var angEl=document.getElementById('detAngle');
+  var stEl=document.getElementById('detState');
+  var ck=document.getElementById('detClick');
+  var btn=document.getElementById('detBtn');
+  var lbs=[document.getElementById('lb0'),document.getElementById('lb1'),document.getElementById('lb2'),document.getElementById('lb3')];
+  var chips=document.querySelectorAll('.achip');
+  function setA(a){
+    hd.style.transform='rotate('+a+'deg)';
+    angEl.textContent=a+'\u00B0';
+    var i=stops.indexOf(a);if(i<0)i=0;
+    for(var k=0;k<lbs.length;k++){lbs[k].classList.toggle('onlab',k===i);}
+    Array.prototype.forEach.call(chips,function(c){c.classList.toggle('on',+c.dataset.a===a);});
+  }
+  function down(){pin.classList.add('down');stEl.textContent='\u8F6C\u52A8\u4E2D \u00B7 \u94A2\u7247\u88AB\u538B\u4E0B';stEl.classList.remove('locked');}
+  function up(){
+    pin.classList.remove('down');
+    stEl.textContent='\u9501\u5B9A \u00B7 \u94A2\u7247\u5F39\u56DE\u5361\u4F4F\u9F7F\u4F4D';stEl.classList.add('locked');
+    ck.classList.remove('show');void ck.getBoundingClientRect();ck.classList.add('show');
+    setTimeout(function(){ck.classList.remove('show');},700);
+  }
+  btn.addEventListener('pointerdown',function(e){
+    e.preventDefault();down();
+    idx=(idx+1)%stops.length;
+    setTimeout(function(){setA(stops[idx]);},170);
+  });
+  ['pointerup','pointercancel'].forEach(function(ev){
+    window.addEventListener(ev,function(){if(pin.classList.contains('down'))up();});
+  });
+  Array.prototype.forEach.call(chips,function(c){
+    c.addEventListener('click',function(){
+      down();var a=+c.dataset.a;
+      setTimeout(function(){idx=stops.indexOf(a);setA(a);},170);
+      setTimeout(up,560);
+    });
+  });
+  setA(0);stEl.textContent='\u9501\u5B9A \u00B7 \u94A2\u7247\u5F39\u56DE\u5361\u4F4F\u9F7F\u4F4D';
+  Array.prototype.forEach.call(document.querySelectorAll('.hcard'),function(card){
+    card.addEventListener('click',function(){
+      var off=card.classList.toggle('off');
+      card.setAttribute('aria-pressed',off?'true':'false');
+    });
+  });
+})();
+</script>
+<style>
+.onlab{fill:var(--accent-strong);font-weight:700}
+</style>
+
+</body></html>

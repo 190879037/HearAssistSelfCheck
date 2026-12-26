@@ -1,0 +1,1433 @@
+{
+  "schema": "hearassist.recap.input/0.1",
+  "simulated": true,
+  "simulation_note": "本文件是【模拟】会议数据，不是真实录音。会话/片段字段严格照 SessionEntity + TranscriptSegmentEntity 形状；summaryBlocks 照 SummaryContract.kt 的已实现块类型；semantic 照 SemanticEngine.Out 的产物形状；figures 是本提案新增的「图型 IR」。真人姓名一律用角色代称。",
+  "session": {
+    "id": 1024,
+    "title": "无刷角磨机 A3 样机评审：温升卡点与欧洲打样",
+    "myCompany": "本厂",
+    "theirCompany": "",
+    "createdAt": 1797586800000,
+    "durationMs": 3480000,
+    "audioFilePath": "",
+    "summaryOverride": "",
+    "primaryDomain": "manufacturing",
+    "previewLine": "A3 定 1500W 主线，风道改型压温升，12/05 前不过线就降到 1400W",
+    "styleIdx": 7,
+    "dateText": "2026年12月18日 09:40"
+  },
+  "segments": [
+    {
+      "id": "s_001",
+      "rawText": "今天这场主要过三件事，A3的温升、结构改动、还有欧洲那边的打样节奏",
+      "displayText": "今天这场主要过三件事：A3 的温升、结构改动、还有欧洲那边的打样节奏。",
+      "startTimeMs": 0,
+      "endTimeMs": 7200,
+      "filtered": false,
+      "conf": 0.96
+    },
+    {
+      "id": "s_002",
+      "rawText": "先说温升，三台手板昨天跑完了，数据我这边有",
+      "displayText": "先说温升，三台手板昨天跑完了，数据我这边有。",
+      "startTimeMs": 7200,
+      "endTimeMs": 12400,
+      "filtered": false,
+      "conf": 0.95
+    },
+    {
+      "id": "s_003",
+      "rawText": "连打四十分钟，三台最高是七十八度，另外两台七十四、七十六",
+      "displayText": "连打 40 分钟，三台最高分别是 78K、74K、76K。",
+      "startTimeMs": 12400,
+      "endTimeMs": 19800,
+      "filtered": false,
+      "conf": 0.94
+    },
+    {
+      "id": "s_004",
+      "rawText": "我们内控线是六十五，一台都没进",
+      "displayText": "我们的内控线是 65K，一台都没进。",
+      "startTimeMs": 19800,
+      "endTimeMs": 23600,
+      "filtered": false,
+      "conf": 0.97
+    },
+    {
+      "id": "s_005",
+      "rawText": "客户带来的那台对比机同工况是七十二，也没进线，说明这个功率段本来就紧",
+      "displayText": "客户带来的对比机同工况 72K，也没进线，说明这个功率段本来就紧。",
+      "startTimeMs": 23600,
+      "endTimeMs": 30200,
+      "filtered": false,
+      "conf": 0.93
+    },
+    {
+      "id": "s_006",
+      "rawText": "测点是不是要统一一下，现在测的是握持区",
+      "displayText": "测点是不是要统一一下，现在测的是握持区。",
+      "startTimeMs": 30200,
+      "endTimeMs": 34800,
+      "filtered": false,
+      "conf": 0.92
+    },
+    {
+      "id": "s_007",
+      "rawText": "换到出风口内侧大概会低六到八度",
+      "displayText": "换到出风口内侧大概会低 6–8K。",
+      "startTimeMs": 34800,
+      "endTimeMs": 37600,
+      "filtered": false,
+      "conf": 0.9
+    },
+    {
+      "id": "s_008",
+      "rawText": "那不行，改测点过关没意义，就这么定，握持区六十五度以内",
+      "displayText": "不行，改测点过关没意义；就这么定：握持区 65K 以内。",
+      "startTimeMs": 37600,
+      "endTimeMs": 43200,
+      "filtered": false,
+      "conf": 0.95
+    },
+    {
+      "id": "s_009",
+      "rawText": "方案上我提三个，A降功率到一千四，B改风道，C机壳整体放大",
+      "displayText": "方案上我提三个：A 降功率到 1400W，B 改风道，C 机壳整体放大。",
+      "startTimeMs": 43200,
+      "endTimeMs": 50400,
+      "filtered": false,
+      "conf": 0.94
+    },
+    {
+      "id": "s_010",
+      "rawText": "A最快，温升立刻就下来，但卖点掉一档，欧洲客户不好讲",
+      "displayText": "A 最快，温升立刻就下来，但卖点掉一档，欧洲客户不好讲。",
+      "startTimeMs": 50400,
+      "endTimeMs": 55800,
+      "filtered": false,
+      "conf": 0.93
+    },
+    {
+      "id": "s_011",
+      "rawText": "B不动功率，进风口前移十二毫米，出风口面积加三成，里面加一道导流筋",
+      "displayText": "B 不动功率：进风口前移 12mm、出风口面积加三成、机壳内再加一道导流筋。",
+      "startTimeMs": 55800,
+      "endTimeMs": 63600,
+      "filtered": false,
+      "conf": 0.91
+    },
+    {
+      "id": "s_012",
+      "rawText": "C散热最好，但机壳要重开，T1至少推到明年二月，节奏就废了",
+      "displayText": "C 散热最好，但机壳要重开，T1 至少推到明年二月，节奏就废了。",
+      "startTimeMs": 63600,
+      "endTimeMs": 69400,
+      "filtered": false,
+      "conf": 0.92
+    },
+    {
+      "id": "s_013",
+      "rawText": "那先按B走，A做兜底，复测不过就降到一千四，模具照开，别停",
+      "displayText": "先按 B 走、A 做兜底：复测不过就降到 1400W，模具照开，别停。",
+      "startTimeMs": 69400,
+      "endTimeMs": 75600,
+      "filtered": false,
+      "conf": 0.96
+    },
+    {
+      "id": "s_014",
+      "rawText": "风量我们测了，现在十一点二，改完估计能到十三点六",
+      "displayText": "风量测了：现在 11.2 CFM，改完估计能到 13.6 CFM。",
+      "startTimeMs": 75600,
+      "endTimeMs": 80400,
+      "filtered": false,
+      "conf": 0.94
+    },
+    {
+      "id": "s_015",
+      "rawText": "电控这边保护值我建议从六十放到七十，重载老跳保护，热全堆在电机里",
+      "displayText": "电控侧建议保护值从 60A 放到 70A：重载老跳保护，热全堆在电机里。",
+      "startTimeMs": 80400,
+      "endTimeMs": 86400,
+      "filtered": false,
+      "conf": 0.92
+    },
+    {
+      "id": "s_016",
+      "rawText": "铜线那条先不动，每台加三块二，等复测结果再定",
+      "displayText": "铜线那条先不动，每台加 3.2 元，等复测结果再定。",
+      "startTimeMs": 86400,
+      "endTimeMs": 91200,
+      "filtered": false,
+      "conf": 0.93
+    },
+    {
+      "id": "s_017",
+      "rawText": "修模件什么时候到",
+      "displayText": "修模件什么时候到？",
+      "startTimeMs": 91200,
+      "endTimeMs": 93400,
+      "filtered": false,
+      "conf": 0.96
+    },
+    {
+      "id": "s_018",
+      "rawText": "二十八号，装上就能测，五号给你结论",
+      "displayText": "28 号到，装上就能测，12/05 给结论。",
+      "startTimeMs": 93400,
+      "endTimeMs": 98200,
+      "filtered": false,
+      "conf": 0.95
+    },
+    {
+      "id": "s_019",
+      "rawText": "那个…模具厂的排期我还没确认，可能…要往后挪两天",
+      "displayText": "那个……模具厂的排期我还没确认，可能……要往后挪两天。",
+      "startTimeMs": 98200,
+      "endTimeMs": 104600,
+      "filtered": false,
+      "conf": 0.52
+    },
+    {
+      "id": "s_020",
+      "rawText": "拆装这块也顺手改了，碳刷改成侧开盖，一颗螺丝，九十秒能换完",
+      "displayText": "拆装也顺手改了：碳刷改侧开盖，一颗螺丝，90 秒换完。",
+      "startTimeMs": 104600,
+      "endTimeMs": 111200,
+      "filtered": false,
+      "conf": 0.94
+    },
+    {
+      "id": "s_021",
+      "rawText": "老款要下四颗螺丝、整个后盖拿掉，售后一小时只能修两台",
+      "displayText": "老款要下四颗螺丝、整个后盖拿掉，售后一小时只能修两台。",
+      "startTimeMs": 111200,
+      "endTimeMs": 117400,
+      "filtered": false,
+      "conf": 0.93
+    },
+    {
+      "id": "s_022",
+      "rawText": "手柄包胶留两道排气槽，握着不出汗，这个客户提过两次",
+      "displayText": "手柄包胶留两道排气槽，握着不出汗——客户提过两次。",
+      "startTimeMs": 117400,
+      "endTimeMs": 123200,
+      "filtered": false,
+      "conf": 0.92
+    },
+    {
+      "id": "s_023",
+      "rawText": "平台还是二十伏双包，不跟四十伏单包，客户那边电池一堆二十伏的",
+      "displayText": "平台还是 20V 双包，不跟 40V 单包——客户手上电池一堆 20V 的。",
+      "startTimeMs": 123200,
+      "endTimeMs": 129800,
+      "filtered": false,
+      "conf": 0.94
+    },
+    {
+      "id": "s_024",
+      "rawText": "四十伏单包我们评估过，整机重量多一百八十克，握持感反而差",
+      "displayText": "40V 单包评估过：整机重 180g，握持感反而差。",
+      "startTimeMs": 129800,
+      "endTimeMs": 135600,
+      "filtered": false,
+      "conf": 0.92
+    },
+    {
+      "id": "s_025",
+      "rawText": "价格先说口头，样机价一百一十八，彩盒含，运费不含",
+      "displayText": "价格先说口头：样机价 118，彩盒含、运费不含。",
+      "startTimeMs": 135600,
+      "endTimeMs": 141800,
+      "filtered": false,
+      "conf": 0.93
+    },
+    {
+      "id": "s_026",
+      "rawText": "客户那边竞品拿的是一百三十二，我们有一档空间",
+      "displayText": "客户那边竞品拿 132，我们还有一档空间。",
+      "startTimeMs": 141800,
+      "endTimeMs": 147200,
+      "filtered": false,
+      "conf": 0.92
+    },
+    {
+      "id": "s_027",
+      "rawText": "目标成本一百零五，工厂现在算下来九十六，还有九个点的余量",
+      "displayText": "目标成本 105，工厂现在算 96，还有 9 个点余量。",
+      "startTimeMs": 147200,
+      "endTimeMs": 153400,
+      "filtered": false,
+      "conf": 0.88
+    },
+    {
+      "id": "s_028",
+      "rawText": "首单先按八千台备料，moq那边客户还没回",
+      "displayText": "首单先按 8000 台备料，MOQ 那边客户还没回。",
+      "startTimeMs": 153400,
+      "endTimeMs": 159200,
+      "filtered": false,
+      "conf": 0.91
+    },
+    {
+      "id": "s_029",
+      "rawText": "科隆展样机十八号前必须寄出，晚了就赶不上布展",
+      "displayText": "科隆展样机 12/18 前必须寄出，晚了赶不上布展。",
+      "startTimeMs": 159200,
+      "endTimeMs": 164800,
+      "filtered": false,
+      "conf": 0.95
+    },
+    {
+      "id": "s_030",
+      "rawText": "量产评审定在一月六号，T1出来到评审中间只留两周，紧",
+      "displayText": "量产评审定在 01/06，T1 到评审中间只留两周，很紧。",
+      "startTimeMs": 164800,
+      "endTimeMs": 171200,
+      "filtered": false,
+      "conf": 0.94
+    },
+    {
+      "id": "s_031",
+      "rawText": "CE认证的报告用上一版的，功率不变就不用重做，我让老胡确认一下",
+      "displayText": "CE 认证报告用上一版，功率不变就不用重做——让老胡确认。",
+      "startTimeMs": 171200,
+      "endTimeMs": 178600,
+      "filtered": false,
+      "conf": 0.89
+    },
+    {
+      "id": "s_032",
+      "rawText": "温升这个数先按实验室口径写，第三方报告等复测一起送",
+      "displayText": "温升这个数先按实验室口径写，第三方报告等复测一起送。",
+      "startTimeMs": 178600,
+      "endTimeMs": 185400,
+      "filtered": false,
+      "conf": 0.93
+    }
+  ],
+  "summaryBlocks": [
+    {
+      "type": "META",
+      "id": "meta",
+      "categoryTag": "制造 · 样机评审"
+    },
+    {
+      "type": "TITLE",
+      "id": "title",
+      "title": "无刷角磨机 A3 样机评审：温升卡点与欧洲打样",
+      "summary": "三台 A3 手板连打 40 分钟，机壳温升 78K / 74K / 76K，全在内控线 65K 之外；评审把主线锁在风道改型（方案 B），电控同步放宽保护值，商务按 118 的样机价先报欧洲客户。"
+    },
+    {
+      "type": "STICKY_NOTE",
+      "id": "sticky",
+      "topics": [
+        "温升 78K / 内控 65K",
+        "方案 B 风道改型",
+        "欧洲打样 12/18",
+        "首单 8000 台"
+      ],
+      "iconKeys": [
+        "RULER",
+        "GEAR",
+        "TIME",
+        "PRICE"
+      ],
+      "label": "这次要谈"
+    },
+    {
+      "type": "BULLET_LIST",
+      "id": "blk_main",
+      "partIndex": 1,
+      "partTitle": "主线与定案",
+      "items": [
+        "三个方案摆在桌上：A 把电机从 1500W 降到 1400W，温升立刻下来，但整机卖点掉一档，欧洲客户那边不好讲。",
+        "B 不动功率，只改风道：进风口前移 12mm、出风口面积加大三成，机壳内部再加一道导流筋。",
+        "C 把机壳整体放大约 4%，散热最好，但模具要重开，T1 至少推到明年二月。",
+        "现场倾向很清楚：先按 B 走、A 作兜底，复测不过就降功率出货，不让节奏停。"
+      ]
+    },
+    {
+      "type": "BULLET_LIST",
+      "id": "blk_stage",
+      "partIndex": 1,
+      "partTitle": "主线与定案",
+      "items": [
+        "现在这台 A3 是第三版手板，风道还是旧的，78K 这个数不能直接判死刑。",
+        "修模件 11/28 到，装上再测，12/05 出复测结论；过关才允许开 T1。",
+        "不过关就按方案 A 降到 1400W，模具照开——评审的原话是「别停」。"
+      ]
+    },
+    {
+      "type": "BULLET_LIST",
+      "id": "blk_temp",
+      "partIndex": 2,
+      "partTitle": "温升：实测与改法",
+      "items": [
+        "连打 40 分钟，三台样机分别到 78K、74K、76K，内控线 65K，一台都没进。",
+        "客户带来的对比机同工况 72K，也没进线——说明这个功率段本来就紧，不是我们一家的问题。",
+        "有人提出把测点换到出风口内侧，读数会低 6–8K；评审当场否掉：改测点过关没意义，口径定死在握持区 65K 以内。",
+        "风量实测从 11.2 CFM 提到 13.6 CFM，是方案 B 敢压温升的底气。",
+        "电控侧配合把保护值从 60A 放到 70A，避免重载反复保护停机、热量堆在电机里。",
+        "绕组铝线换铜线这条先不动：每台加 3.2 元，等复测结果再定。"
+      ]
+    },
+    {
+      "type": "BULLET_LIST",
+      "id": "blk_struct",
+      "partIndex": 3,
+      "partTitle": "结构与拆装",
+      "items": [
+        "剖面上共六处改动：进风口前移、出风口放大、导流筋、电机座加两条筋、碳刷侧开盖、手柄包胶留排气槽。",
+        "拆装是这次最容易被忽略的收益：碳刷从「下四颗螺丝、整个后盖拿掉」改成一颗螺丝侧开，90 秒换完。",
+        "售后口径同步改了：老款一小时修两台，新款一小时能修六台。",
+        "手柄包胶两道排气槽是客户提过两次的小诉求，成本几乎为零，这次一起做进去。"
+      ]
+    },
+    {
+      "type": "BULLET_LIST",
+      "id": "blk_biz",
+      "partIndex": 4,
+      "partTitle": "平台与商务",
+      "items": [
+        "平台维持 20V 双包，不跟 40V 单包：客户手上电池一堆 20V，换平台等于把存量客户推到对手那边。",
+        "40V 单包我们评估过，整机要多 180g，握持感反而更差。",
+        "口头价格先给出去：样机价 118，含彩盒、不含运费；客户那边竞品拿的是 132。",
+        "成本侧还有余量：目标成本 105，工厂现在算 96，9 个点。",
+        "首单先按 8000 台备料，MOQ 客户还没回。"
+      ]
+    },
+    {
+      "type": "BULLET_LIST",
+      "id": "blk_plan",
+      "partIndex": 5,
+      "partTitle": "节奏与打样",
+      "items": [
+        "修模件 11/28 到、12/05 复测、12/12 T1、12/18 客户打样、01/06 量产评审、01/20 首单交付。",
+        "科隆展样机 12/18 前必须寄出，晚了赶不上布展——这是整条时间线上唯一不能动的一头。",
+        "T1 到量产评审只留两周，评审自己也知道紧。",
+        "CE 认证报告沿用上一版，功率不变就不用重做，由老胡确认。"
+      ]
+    }
+  ],
+  "semantic": {
+    "schemaVersion": "0.2",
+    "boundaryPolicy": "seg_aligned",
+    "blocks": [
+      {
+        "id": "b_001",
+        "title": "三台样机温升实测",
+        "figure": "bar_chart",
+        "points": [
+          {
+            "label": "样机 1",
+            "value": 78,
+            "unit": "K",
+            "uid": "b_001#0",
+            "sourceSeg": [
+              "s_003"
+            ],
+            "provenance": {
+              "source": "asr_extract",
+              "userLocked": false,
+              "asrOriginal": 78
+            }
+          },
+          {
+            "label": "样机 2",
+            "value": 74,
+            "unit": "K",
+            "uid": "b_001#1",
+            "sourceSeg": [
+              "s_003"
+            ],
+            "provenance": {
+              "source": "asr_extract",
+              "userLocked": false,
+              "asrOriginal": 74
+            }
+          },
+          {
+            "label": "样机 3",
+            "value": 76,
+            "unit": "K",
+            "uid": "b_001#2",
+            "sourceSeg": [
+              "s_003"
+            ],
+            "provenance": {
+              "source": "asr_extract",
+              "userLocked": false,
+              "asrOriginal": 76
+            }
+          },
+          {
+            "label": "对比机",
+            "value": 72,
+            "unit": "K",
+            "uid": "b_001#3",
+            "sourceSeg": [
+              "s_005"
+            ],
+            "provenance": {
+              "source": "asr_extract",
+              "userLocked": false,
+              "asrOriginal": 72
+            }
+          }
+        ]
+      },
+      {
+        "id": "b_002",
+        "title": "价格与成本阶梯",
+        "figure": "bar_chart",
+        "points": [
+          {
+            "label": "工厂成本",
+            "value": 96,
+            "unit": "元",
+            "uid": "b_002#0",
+            "sourceSeg": [
+              "s_027"
+            ],
+            "provenance": {
+              "source": "asr_extract",
+              "userLocked": false,
+              "asrOriginal": 96
+            }
+          },
+          {
+            "label": "目标成本",
+            "value": 105,
+            "unit": "元",
+            "uid": "b_002#1",
+            "sourceSeg": [
+              "s_027"
+            ],
+            "provenance": {
+              "source": "asr_extract",
+              "userLocked": false,
+              "asrOriginal": 105
+            }
+          },
+          {
+            "label": "样机价",
+            "value": 118,
+            "unit": "元",
+            "uid": "b_002#2",
+            "sourceSeg": [
+              "s_025"
+            ],
+            "provenance": {
+              "source": "asr_extract",
+              "userLocked": false,
+              "asrOriginal": 118
+            }
+          },
+          {
+            "label": "竞品价",
+            "value": 132,
+            "unit": "元",
+            "uid": "b_002#3",
+            "sourceSeg": [
+              "s_026"
+            ],
+            "provenance": {
+              "source": "asr_extract",
+              "userLocked": false,
+              "asrOriginal": 132
+            }
+          }
+        ]
+      }
+    ],
+    "actionItems": [
+      {
+        "owner": "张工",
+        "action": "修模件到货后装车，安排温升复测",
+        "deadline": "11/28",
+        "segId": "s_018",
+        "complete": true
+      },
+      {
+        "owner": "覃工",
+        "action": "把保护值从 60A 放到 70A，同步验证重载不跳保护",
+        "deadline": "复测前",
+        "segId": "s_015",
+        "complete": true
+      },
+      {
+        "owner": "老胡",
+        "action": "确认 CE 认证报告可沿用上一版，出具书面结论",
+        "deadline": "本周",
+        "segId": "s_031",
+        "complete": true
+      },
+      {
+        "owner": "曹林",
+        "action": "追客户 MOQ 回签，同步按 8000 台备料",
+        "deadline": "12/05",
+        "segId": "s_028",
+        "complete": true
+      },
+      {
+        "owner": "张工",
+        "action": "确认模具厂排期，T1 不能晚于 12/12",
+        "deadline": "立即",
+        "segId": "s_019",
+        "complete": true
+      },
+      {
+        "owner": "我",
+        "action": "12/18 前把科隆展样机寄出，拍照留档",
+        "deadline": "12/18",
+        "segId": "s_029",
+        "complete": true
+      },
+      {
+        "owner": "",
+        "action": "铜线换绕组成本 3.2 元/台 待复测后表决",
+        "deadline": "",
+        "segId": "s_016",
+        "complete": false
+      }
+    ],
+    "decisionItems": [
+      {
+        "conclusion": "A3 主线定 1500W，散热走方案 B（风道改型）",
+        "segId": "s_013"
+      },
+      {
+        "conclusion": "温升口径定死：握持区 65K 以内，不接受换测点",
+        "segId": "s_008"
+      },
+      {
+        "conclusion": "复测不过降到 1400W 出货，模具照开不停线",
+        "segId": "s_013"
+      },
+      {
+        "conclusion": "平台维持 20V 双包，不做 40V 单包",
+        "segId": "s_023"
+      }
+    ],
+    "issues": [
+      {
+        "statement": "三台样机温升全部超出内控线，最高 78K",
+        "segId": "s_004"
+      },
+      {
+        "statement": "模具厂排期未确认，T1 可能后移",
+        "segId": "s_019"
+      },
+      {
+        "statement": "T1 到量产评审只留两周，节奏紧",
+        "segId": "s_030"
+      }
+    ],
+    "pending": [
+      {
+        "term": "铜线绕组",
+        "status": "unconfirmed",
+        "reason": "成本 +3.2 元/台，等复测结果表决",
+        "segs": [
+          "s_016"
+        ]
+      },
+      {
+        "term": "MOQ",
+        "status": "unconfirmed",
+        "reason": "客户未回签，备料先按 8000 台",
+        "segs": [
+          "s_028"
+        ]
+      },
+      {
+        "term": "模具厂排期",
+        "status": "unconfirmed",
+        "reason": "可能后移两天，低置信片段",
+        "segs": [
+          "s_019"
+        ]
+      }
+    ],
+    "unclearItems": [
+      {
+        "segId": "s_019",
+        "raw": "那个…模具厂的排期我还没确认，可能…要往后挪两天",
+        "conf": 0.52,
+        "status": "pending_review"
+      }
+    ]
+  },
+  "figures": [
+    {
+      "id": "f_option_matrix",
+      "type": "matrix",
+      "title": "三套散热方案对照",
+      "relation": "方案 B 温升可回到内控线内、成本中等、只多 3 天；方案 A 最省事但掉卖点；方案 C 散热最好却错过科隆展",
+      "sourceSegs": [
+        "s_009",
+        "s_010",
+        "s_011",
+        "s_012",
+        "s_013"
+      ],
+      "data": {
+        "cols": [
+          "温升余量",
+          "成本",
+          "交期",
+          "风险",
+          "结论"
+        ],
+        "rows": [
+          {
+            "label": "方案 A · 降功率 1400W",
+            "tone": "muted"
+          },
+          {
+            "label": "方案 B · 风道改型",
+            "tone": "accent"
+          },
+          {
+            "label": "方案 C · 机壳放大 4%",
+            "tone": "muted"
+          }
+        ],
+        "cells": [
+          [
+            {
+              "text": "明显改善 −12K",
+              "tone": "ok"
+            },
+            {
+              "text": "低（限功率）",
+              "tone": "ok"
+            },
+            {
+              "text": "不变",
+              "tone": "ok"
+            },
+            {
+              "text": "卖点掉一档",
+              "tone": "warn"
+            },
+            {
+              "text": "兜底",
+              "tone": "warn"
+            }
+          ],
+          [
+            {
+              "text": "预估回到 65K",
+              "tone": "ok"
+            },
+            {
+              "text": "修模 3.2 万",
+              "tone": "mid"
+            },
+            {
+              "text": "+3 天",
+              "tone": "ok"
+            },
+            {
+              "text": "风道件配合公差",
+              "tone": "mid"
+            },
+            {
+              "text": "主线",
+              "tone": "strong"
+            }
+          ],
+          [
+            {
+              "text": "最好",
+              "tone": "ok"
+            },
+            {
+              "text": "新开模 28 万",
+              "tone": "warn"
+            },
+            {
+              "text": "+60 天",
+              "tone": "bad"
+            },
+            {
+              "text": "错过科隆展",
+              "tone": "bad"
+            },
+            {
+              "text": "暂缓",
+              "tone": "muted"
+            }
+          ]
+        ],
+        "caption": "「成本」只算直接支出，未含错过展会的销售损失；方案 A 的代价是客户信任，不体现在表里。"
+      }
+    },
+    {
+      "id": "f_state",
+      "type": "state",
+      "title": "A3 样机状态与分叉",
+      "relation": "手板 v3 → 修模件 → 12/05 复测；过关进 T1，不过关分叉到 1400W 降功率版，两条路在量产评审前合并",
+      "sourceSegs": [
+        "s_013",
+        "s_018",
+        "s_030"
+      ],
+      "data": {
+        "lanes": [
+          {
+            "id": "n1",
+            "label": "手板 v3",
+            "sub": "11/20 · 风道为旧版",
+            "col": 0,
+            "row": 0,
+            "tone": "done"
+          },
+          {
+            "id": "n2",
+            "label": "修模件",
+            "sub": "11/28",
+            "col": 1,
+            "row": 0,
+            "tone": "now"
+          },
+          {
+            "id": "n3",
+            "label": "温升复测",
+            "sub": "12/05 · 过线进 T1",
+            "col": 2,
+            "row": 0,
+            "tone": "gate"
+          },
+          {
+            "id": "n4",
+            "label": "T1 模具",
+            "sub": "12/12",
+            "col": 3,
+            "row": 0,
+            "tone": "todo"
+          },
+          {
+            "id": "n5",
+            "label": "客户打样",
+            "sub": "12/18 · 科隆展",
+            "col": 4,
+            "row": 0,
+            "tone": "todo"
+          },
+          {
+            "id": "n6",
+            "label": "量产评审",
+            "sub": "01/06",
+            "col": 5,
+            "row": 0,
+            "tone": "todo"
+          },
+          {
+            "id": "b1",
+            "label": "降功率版",
+            "sub": "方案 A 兜底 · 不过线",
+            "col": 3,
+            "row": 1,
+            "tone": "branch"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "kind": "solid"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "kind": "solid"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "kind": "solid"
+          },
+          {
+            "from": "n3",
+            "to": "b1",
+            "kind": "dash"
+          },
+          {
+            "from": "b1",
+            "to": "n6",
+            "kind": "dash"
+          },
+          {
+            "from": "n4",
+            "to": "n5",
+            "kind": "solid"
+          },
+          {
+            "from": "n5",
+            "to": "n6",
+            "kind": "solid"
+          }
+        ],
+        "caption": "两条路都会走到量产评审，区别是主推功率——所以 12/05 这一天决定了明年一整年的对外口径。"
+      }
+    },
+    {
+      "id": "f_temp",
+      "type": "bars",
+      "title": "温升实测与内控线",
+      "relation": "三台样机 78/74/76K，对比机 72K，内控线 65K，全部越线",
+      "sourceSegs": [
+        "s_003",
+        "s_004",
+        "s_005"
+      ],
+      "data": {
+        "unit": "K",
+        "min": 0,
+        "max": 90,
+        "rows": [
+          {
+            "label": "样机 1",
+            "value": 78,
+            "tone": "bad"
+          },
+          {
+            "label": "样机 2",
+            "value": 74,
+            "tone": "bad"
+          },
+          {
+            "label": "样机 3",
+            "value": 76,
+            "tone": "bad"
+          },
+          {
+            "label": "客户对比机",
+            "value": 72,
+            "tone": "muted"
+          },
+          {
+            "label": "内控线",
+            "value": 65,
+            "tone": "target"
+          }
+        ],
+        "target": {
+          "value": 65,
+          "label": "内控 65K"
+        },
+        "caption": "工况：环境 25°C、连续 40 分钟、负载按客户实际作业的 80%；数值为实验室口径，非第三方报告。"
+      }
+    },
+    {
+      "id": "f_waterfall",
+      "type": "waterfall",
+      "title": "78K 怎么降到 65K",
+      "relation": "现状 78K，风道改型 −8K，保护值放宽 −3K，导流筋 −2K，落到 65K 刚好压线",
+      "sourceSegs": [
+        "s_011",
+        "s_014",
+        "s_015"
+      ],
+      "data": {
+        "unit": "K",
+        "min": 55,
+        "max": 85,
+        "steps": [
+          {
+            "label": "现状",
+            "value": 78,
+            "kind": "start"
+          },
+          {
+            "label": "风道改型",
+            "delta": -8,
+            "kind": "drop"
+          },
+          {
+            "label": "保护值放宽",
+            "delta": -3,
+            "kind": "drop"
+          },
+          {
+            "label": "导流筋",
+            "delta": -2,
+            "kind": "drop"
+          },
+          {
+            "label": "目标",
+            "value": 65,
+            "kind": "end"
+          }
+        ],
+        "caption": "三条收益是叠加估算、不是实测：任一条不达标，65K 就守不住——所以复测只给一次机会。",
+        "target": {
+          "value": 65,
+          "label": "内控 65K"
+        }
+      }
+    },
+    {
+      "id": "f_structure",
+      "type": "structure",
+      "title": "A3 剖面六处改动",
+      "relation": "进风口前移、出风口放大、导流筋、电机座加强筋、碳刷侧开盖、手柄排气槽",
+      "sourceSegs": [
+        "s_011",
+        "s_020",
+        "s_022"
+      ],
+      "data": {
+        "width": 520,
+        "height": 290,
+        "shapes": [
+          {
+            "type": "rect",
+            "x": 62,
+            "y": 96,
+            "w": 300,
+            "h": 118,
+            "rx": 46,
+            "label": "机壳",
+            "index": 0
+          },
+          {
+            "type": "circle",
+            "cx": 178,
+            "cy": 155,
+            "r": 46,
+            "label": "电机",
+            "index": 0
+          },
+          {
+            "type": "rect",
+            "x": 386,
+            "y": 120,
+            "w": 52,
+            "h": 70,
+            "rx": 10,
+            "label": "出风口",
+            "index": 2
+          },
+          {
+            "type": "rect",
+            "x": 46,
+            "y": 128,
+            "w": 18,
+            "h": 54,
+            "rx": 6,
+            "label": "进风口",
+            "index": 1
+          },
+          {
+            "type": "path",
+            "d": "M232,112 L262,155 L232,198",
+            "label": "导流筋",
+            "index": 3
+          },
+          {
+            "type": "rect",
+            "x": 300,
+            "y": 214,
+            "w": 46,
+            "h": 16,
+            "rx": 4,
+            "label": "电机座筋",
+            "index": 4
+          },
+          {
+            "type": "rect",
+            "x": 348,
+            "y": 76,
+            "w": 40,
+            "h": 24,
+            "rx": 5,
+            "label": "碳刷盖",
+            "index": 5
+          },
+          {
+            "type": "rect",
+            "x": 96,
+            "y": 226,
+            "w": 190,
+            "h": 34,
+            "rx": 17,
+            "label": "手柄包胶",
+            "index": 6
+          }
+        ],
+        "callouts": [
+          {
+            "index": 1,
+            "text": "进风口前移 12mm",
+            "x": 30,
+            "y": 84,
+            "anchor": "left"
+          },
+          {
+            "index": 2,
+            "text": "出风口面积 +30%",
+            "x": 512,
+            "y": 210,
+            "anchor": "right"
+          },
+          {
+            "index": 3,
+            "text": "新增导流筋",
+            "x": 180,
+            "y": 36,
+            "anchor": "middle"
+          },
+          {
+            "index": 4,
+            "text": "电机座加两条筋",
+            "x": 330,
+            "y": 272,
+            "anchor": "bottom"
+          },
+          {
+            "index": 5,
+            "text": "碳刷改侧开盖",
+            "x": 368,
+            "y": 36,
+            "anchor": "middle"
+          },
+          {
+            "index": 6,
+            "text": "手柄两道排气槽",
+            "x": 96,
+            "y": 276,
+            "anchor": "bottom"
+          }
+        ],
+        "caption": "剖面为示意、非按比例；编号与正文一一对应，仅表达位置关系与改动方向。"
+      }
+    },
+    {
+      "id": "f_repair_flow",
+      "type": "flow",
+      "title": "碳刷更换三步",
+      "relation": "侧开盖 → 拔碳刷 → 复装锁紧，90 秒完成，老款需下四颗螺丝拆后盖",
+      "sourceSegs": [
+        "s_020",
+        "s_021"
+      ],
+      "data": {
+        "steps": [
+          {
+            "title": "侧开盖",
+            "sub": "一颗螺丝",
+            "metric": "10s"
+          },
+          {
+            "title": "拔旧碳刷",
+            "sub": "免拆后盖",
+            "metric": "25s"
+          },
+          {
+            "title": "装新刷复紧",
+            "sub": "限位防装反",
+            "metric": "55s"
+          }
+        ],
+        "contrast": {
+          "label": "老款",
+          "text": "四颗螺丝 + 拆整个后盖，一小时修两台"
+        },
+        "caption": "90 秒是现场口径，含开盖与复紧；实际工时建议售后实测后写进维修手册。"
+      }
+    },
+    {
+      "id": "f_platform",
+      "type": "compare",
+      "title": "20V 双包 vs 40V 单包",
+      "relation": "20V 双包沿用客户存量电池、重量更轻；40V 单包要多 180g 且现有客户电池作废",
+      "sourceSegs": [
+        "s_023",
+        "s_024"
+      ],
+      "data": {
+        "cols": [
+          "20V 双包（选定）",
+          "40V 单包"
+        ],
+        "rows": [
+          {
+            "label": "客户存量电池",
+            "cells": [
+              {
+                "text": "直接可用",
+                "tone": "ok"
+              },
+              {
+                "text": "全部作废",
+                "tone": "bad"
+              }
+            ]
+          },
+          {
+            "label": "整机重量",
+            "cells": [
+              {
+                "text": "基准",
+                "tone": "ok"
+              },
+              {
+                "text": "+180g",
+                "tone": "warn"
+              }
+            ]
+          },
+          {
+            "label": "握持感",
+            "cells": [
+              {
+                "text": "评审认可",
+                "tone": "ok"
+              },
+              {
+                "text": "反而更差",
+                "tone": "warn"
+              }
+            ]
+          },
+          {
+            "label": "平台迁移成本",
+            "cells": [
+              {
+                "text": "无",
+                "tone": "ok"
+              },
+              {
+                "text": "客户重购电池",
+                "tone": "bad"
+              }
+            ]
+          }
+        ],
+        "caption": "平台选择本质是客户资产问题，不是技术问题；这条定了，后面所有机型都跟着走。"
+      }
+    },
+    {
+      "id": "f_price",
+      "type": "bars",
+      "title": "价格与成本四档",
+      "relation": "工厂成本 96、目标成本 105、样机价 118、竞品价 132，中间留 9 个点",
+      "sourceSegs": [
+        "s_025",
+        "s_026",
+        "s_027"
+      ],
+      "data": {
+        "unit": "元",
+        "min": 80,
+        "max": 140,
+        "rows": [
+          {
+            "label": "工厂成本",
+            "value": 96,
+            "tone": "muted"
+          },
+          {
+            "label": "目标成本",
+            "value": 105,
+            "tone": "accent"
+          },
+          {
+            "label": "样机价",
+            "value": 118,
+            "tone": "strong"
+          },
+          {
+            "label": "竞品价",
+            "value": 132,
+            "tone": "muted"
+          }
+        ],
+        "target": {
+          "value": 105,
+          "label": "目标成本 105"
+        },
+        "caption": "均为 FOB 口头价、含彩盒不含运费；正式报价单未出，币种按人民币口径记录。"
+      }
+    },
+    {
+      "id": "f_gantt",
+      "type": "gantt",
+      "title": "从修模件到首单的六周",
+      "relation": "11/28 修模件 → 12/05 复测 → 12/12 T1 → 12/18 打样寄出 → 01/06 量产评审 → 01/20 首单",
+      "sourceSegs": [
+        "s_018",
+        "s_029",
+        "s_030"
+      ],
+      "data": {
+        "start": "2026-11-24",
+        "end": "2027-01-25",
+        "tasks": [
+          {
+            "label": "修模件制作",
+            "from": "2026-11-24",
+            "to": "2026-11-28",
+            "tone": "done"
+          },
+          {
+            "label": "温升复测",
+            "from": "2026-11-28",
+            "to": "2026-12-05",
+            "tone": "accent"
+          },
+          {
+            "label": "T1 模具",
+            "from": "2026-12-05",
+            "to": "2026-12-12",
+            "tone": "plain"
+          },
+          {
+            "label": "客户打样",
+            "from": "2026-12-12",
+            "to": "2026-12-18",
+            "tone": "plain"
+          },
+          {
+            "label": "量产评审",
+            "from": "2026-12-18",
+            "to": "2027-01-06",
+            "tone": "plain"
+          },
+          {
+            "label": "首单 8000 台",
+            "from": "2027-01-06",
+            "to": "2027-01-20",
+            "tone": "plain"
+          }
+        ],
+        "milestones": [
+          {
+            "date": "2026-12-05",
+            "label": "65K 判据",
+            "tone": "gate"
+          },
+          {
+            "date": "2026-12-18",
+            "label": "科隆展寄样",
+            "tone": "bad"
+          }
+        ],
+        "caption": "12/18 是唯一不能动的一头：展会日期不等人；其余节点都可以前后挪两天。"
+      }
+    }
+  ],
+  "recap": {
+    "provenanceNote": "本块是「编辑层」——原型中由人工预填；在 App 里由端侧小模型生成、并经用户修订确认。规则层无法产出这一层（一句话结论、分节标题、图注取舍）。",
+    "hero": {
+      "kicker": "样机评审 · 电动工具",
+      "conclusion": "A3 定 1500W 主线，温升先过关再谈量产：风道改型（方案 B）为主、降功率（方案 A）兜底，12/05 复测是唯一分叉点。",
+      "chips": [
+        "对象 · 无刷角磨机 A3（1500W）",
+        "卡点 · 温升 78K / 内控 65K",
+        "期限 · 12/05 复测",
+        "商业 · 样机价 118，首单 8000 台"
+      ],
+      "lede": "三台手板连打 40 分钟，机壳温升 78K、74K、76K，全在内控线 65K 之外。评审没有绕：主线不动、功率不降，先把风道从头改一遍；如果复测仍不过线，就让整机降到 1400W 出货，模具照开、节奏不停。结构侧顺手把碳刷改成侧开盖，商务侧按 118 的样机价先报欧洲客户。"
+    },
+    "parts": [
+      {
+        "no": 1,
+        "title": "主线与定案",
+        "intro": "三个方案摆在桌上，结论比预想更收敛：主线不改，卡点只有一个——温升。",
+        "modules": [
+          {
+            "title": "三个方案怎么收敛",
+            "block": "blk_main",
+            "figure": "f_option_matrix",
+            "note": "方案 B 的钱几乎全花在修模上；方案 A 省下的钱，要用客户信任去补——这是评审不选 A 的真实理由。"
+          },
+          {
+            "title": "定案之后，样机走到哪一步",
+            "block": "blk_stage",
+            "figure": "f_state"
+          }
+        ]
+      },
+      {
+        "no": 2,
+        "title": "温升：实测与改法",
+        "intro": "这一节全是数字，也都带口径。数字离内控线有多远，决定了后面六周的排法。",
+        "modules": [
+          {
+            "title": "实测：三台样机都没进线",
+            "block": "blk_temp",
+            "figure": "f_temp"
+          },
+          {
+            "title": "78K 怎么降到 65K",
+            "figure": "f_waterfall",
+            "paras": [
+              "把三条收益叠起来刚好压线，这不是巧合，是评审倒推出来的账：风道 −8K、保护值 −3K、导流筋 −2K，合计 −13K，78K 落到 65K，一格余量都没有。",
+              "所以复测只给一次机会，任何一条不达预期就没有第二方案可退——这也是为什么 A 要一直留在桌上。"
+            ],
+            "note": "三条收益都是估算，实测可能只到 −10K；真到那一步，就只剩降功率一条路。"
+          },
+          {
+            "title": "拆装与手感：顺手做掉的收益",
+            "block": "blk_struct",
+            "figure": "f_structure",
+            "sub": {
+              "title": "拆装三步：侧开盖 90 秒",
+              "figure": "f_repair_flow"
+            }
+          }
+        ]
+      },
+      {
+        "no": 3,
+        "title": "平台与商务",
+        "intro": "技术上能做的选择不多，商务上能守的空间更少——所以先把平台定死，再谈价格。",
+        "modules": [
+          {
+            "title": "20V 还是 40V：客户资产问题",
+            "block": "blk_biz",
+            "figure": "f_platform"
+          },
+          {
+            "title": "价格四档与 9 个点余量",
+            "figure": "f_price",
+            "paras": [
+              "96 的工厂成本、105 的目标成本、118 的样机价、132 的竞品价——四个数字把空间说清楚了：对客户有 14 块的价格优势，对自己有 9 个点的成本余量。",
+              "但 118 是口头价、含彩盒不含运费，正式报价单没出。这一条在会后必须落到纸面，否则客户按 118 记账、工厂按 105 核算，中间会打架。"
+            ],
+            "note": "口径：本场所有金额都是 FOB 口头价，币种人民币；正式报价单出来前不得对外引用。"
+          }
+        ]
+      },
+      {
+        "no": 4,
+        "title": "节奏与打样",
+        "intro": "整条时间线上只有一头不能动：12/18 科隆展样机寄出。其余节点都是可以商量的。",
+        "modules": [
+          {
+            "title": "从修模件到首单的六周",
+            "block": "blk_plan",
+            "figure": "f_gantt"
+          }
+        ]
+      }
+    ],
+    "evidenceIntro": "以下条目是这场纪要的证据底账：每个数字、每条结论都能回到具体的一句转写。凡是口述而非单据的，都单独标出来。",
+    "boundary": {
+      "title": "边界与未决",
+      "items": [
+        "温升 78K / 74K / 76K 是实验室口径（环境 25°C、连续 40 分钟、负载 80%），不是第三方报告；第三方报告等复测后一起送。",
+        "118 / 132 / 105 / 96 四个价格全是现场口头数字，正式报价单未出，币种与条款待商务确认。",
+        "8000 台是备料口径，不是客户回签的 MOQ；客户未回之前不得作为排产依据。",
+        "模具厂排期出自一段低置信转写（0.52），原话本身带犹豫，本纪要按「可能后移两天」记录，不作承诺。",
+        "「90 秒换碳刷」是现场口径，未做售后实测；维修手册引用前需复测。"
+      ]
+    },
+    "closing": "这场会真正的结论只有一句：把 12/05 这一天守住，其余都能谈。评审没有解决温升，只是把温升变成了一道有判据、有时限、有兜底的题。"
+  }
+}

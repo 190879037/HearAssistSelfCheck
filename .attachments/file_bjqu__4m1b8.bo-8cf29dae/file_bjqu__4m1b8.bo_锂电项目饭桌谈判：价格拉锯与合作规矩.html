@@ -1,0 +1,856 @@
+<!DOCTYPE html><html lang="zh-CN" data-recap-state="ok"><head><script>(function (measureRoot) {
+  var RESIZE = 'voice-recorder:resize';
+  var MEASURE = 'voice-recorder:measure';
+  var SCROLL = 'voice-recorder:scroll';
+  var STATE_ATTRIBUTE = 'data-recap-state';
+  var DEFAULT_STATE = 'ok';
+  var MEASURE_FALLBACK_DELAY = 120;
+  var pending = false;
+  var pendingTimer = null;
+  var lastHeight = 0;
+  var lastBackgroundColor;
+  var lastViewportHeight = window.innerHeight;
+  var expanding = 0;
+  var raf = window.requestAnimationFrame
+    || window.webkitRequestAnimationFrame
+    || function (callback) { return setTimeout(callback, 16); };
+
+  function readState() {
+    try {
+      return document.documentElement.getAttribute(STATE_ATTRIBUTE) || DEFAULT_STATE;
+    } catch (error) {
+      return DEFAULT_STATE;
+    }
+  }
+
+  function isBlankColor(color) {
+    return !color || color === 'transparent' || /^rgba\([^)]*,\s*0\s*\)$/.test(color);
+  }
+
+  function readBackgroundColor() {
+    try {
+      var elements = [document.body, document.documentElement];
+      for (var i = 0; i < elements.length; i += 1) {
+        if (!elements[i]) continue;
+        var color = getComputedStyle(elements[i]).backgroundColor;
+        if (isBlankColor(color)) continue;
+        // 半透明色无法直接作为外层底色，交给现有主题默认色兜底。
+        if (/^rgba\(/.test(color) && !/,\s*1\s*\)$/.test(color)) return '';
+        return color;
+      }
+    } catch (error) {
+      // 取色失败不影响高度同步。
+    }
+    return '';
+  }
+
+  function measure() {
+    pending = false;
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+    var body = document.body;
+    if (!body) return;
+    var style = getComputedStyle(body);
+    var height = Math.ceil(Math.max(body.scrollHeight, body.offsetHeight)
+      + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0));
+    // 纪要只量 body。html 的百分比高度会跟随 iframe，叠加内边距后会反复撑高。
+    if (measureRoot) {
+      // 图文网页还要包含折叠到 body 外的首尾边距和小数像素。
+      var root = document.documentElement;
+      var rootHeight = root.getBoundingClientRect ? root.getBoundingClientRect().height : root.offsetHeight;
+      height = Math.max(height, Math.ceil(rootHeight || 0));
+      // 例如 100vh 封面后还有正文，iframe 每次扩高都会让封面再变高。
+      var resizedByParent = window.innerHeight !== lastViewportHeight && window.innerHeight === lastHeight;
+      lastViewportHeight = window.innerHeight;
+      expanding = resizedByParent && height > lastHeight ? expanding + 1 : 0;
+    }
+    var backgroundColor = readBackgroundColor();
+    if (height <= 0 || (height === lastHeight && backgroundColor === lastBackgroundColor)) return;
+    lastHeight = height;
+    lastBackgroundColor = backgroundColor;
+    var layout = {
+      type: RESIZE,
+      height: height,
+      backgroundColor: backgroundColor,
+      state: readState(),
+    };
+    if (expanding >= 2) layout.useViewportHeight = true;
+    window.parent.postMessage(layout, '*');
+  }
+
+  function reportHeight() {
+    if (pending) return;
+    pending = true;
+    // rAF 在后台标签或被节流时可能长期不触发，用定时器兜底解锁，避免闩锁永久卡住。
+    pendingTimer = setTimeout(measure, MEASURE_FALLBACK_DELAY);
+    raf(measure);
+  }
+
+  window.addEventListener('message', function (event) {
+    if (event.source !== window.parent || !event.data || event.data.type !== MEASURE) return;
+    lastHeight = 0;
+    reportHeight();
+  });
+
+  function scrollToAnchor(hash) {
+    if (window.parent === window || !hash || hash.charAt(0) !== '#') return;
+    // 保留原生导航，直接读取浏览器选中的目标；ID 编码、旧式 name 和 :target 语义均由浏览器处理。
+    var target = document.querySelector(':target');
+    if (!target) {
+      var name = hash.slice(1);
+      try { name = decodeURIComponent(name); } catch (error) { /* 保留非标准编码的 ID。 */ }
+      if (name && name.toLowerCase() !== 'top') return;
+    }
+    if (target && !target.getClientRects().length) return;
+    // :target 或正文 hashchange 处理可能展开内容，先同步高度，避免父页按旧高度截断坐标。
+    measure();
+    // 使用正文文档坐标：原生导航可能先滚动旧尺寸的 iframe，全文扩高后内部滚动会归零。
+    var top = target ? target.getBoundingClientRect().top + (window.pageYOffset || 0) : 0;
+    if (target) top -= parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+    if (!isFinite(top)) return;
+    window.parent.postMessage({ type: SCROLL, top: Math.max(0, top) }, '*');
+  }
+
+  if (document.addEventListener) {
+    document.addEventListener('click', function (event) {
+      if (event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var link = event.target;
+      while (link && (!link.tagName || link.tagName.toLowerCase() !== 'a')) link = link.parentNode;
+      if (!link || window.parent === window) return;
+      var previousURL = window.location.href;
+      // 捕获阶段只观察。等正文的 document/window 委托及默认动作完成后再检查是否被取消。
+      setTimeout(function () {
+        if (event.defaultPrevented || window.location.href !== previousURL || link.hasAttribute('download')) return;
+        var base = document.querySelector('base[target]');
+        var target = link.getAttribute('target') || (base && base.getAttribute('target'));
+        if (target && target.toLowerCase() !== '_self') return;
+        var href = link.href;
+        if (typeof href !== 'string' || href !== previousURL) return;
+        var separator = href.indexOf('#');
+        // 只补同一 URL 的重复点击；新的 fragment 由原生导航和 hashchange 处理。
+        if (separator >= 0) scrollToAnchor(href.slice(separator));
+      }, 0);
+    }, true);
+  }
+  window.addEventListener('hashchange', function () {
+    var href = window.location.href;
+    setTimeout(function () {
+      if (window.location.href !== href) return;
+      var separator = href.indexOf('#');
+      // location.hash 无法区分没有 fragment 和空 #；前者保留浏览器的历史位置恢复。
+      if (separator >= 0) scrollToAnchor(href.slice(separator));
+    }, 0);
+  });
+
+  function watchImages() {
+    var images = document.images || [];
+    for (var i = 0; i < images.length; i += 1) {
+      if (images[i].complete || !images[i].addEventListener) continue;
+      images[i].addEventListener('load', reportHeight);
+      images[i].addEventListener('error', reportHeight);
+    }
+  }
+
+  function observe() {
+    if (window.ResizeObserver) {
+      var sizeObserver = new ResizeObserver(reportHeight);
+      sizeObserver.observe(document.documentElement);
+      if (document.body) sizeObserver.observe(document.body);
+    }
+    if (window.MutationObserver) {
+      // 子树变化也要观察：未标注宽高的图片和异步样式都会改变正文高度。
+      new MutationObserver(reportHeight).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme'],
+        childList: true,
+        subtree: true,
+      });
+    }
+    if (window.matchMedia) {
+      var theme = window.matchMedia('(prefers-color-scheme: dark)');
+      if (theme.addEventListener) theme.addEventListener('change', reportHeight);
+      else if (theme.addListener) theme.addListener(reportHeight);
+    }
+    watchImages();
+    reportHeight();
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      document.fonts.ready.then(reportHeight);
+    }
+  }
+
+  if (document.readyState === 'loading' && document.addEventListener) {
+    document.addEventListener('DOMContentLoaded', observe);
+  } else {
+    observe();
+  }
+  window.addEventListener('load', reportHeight);
+  window.addEventListener('resize', reportHeight);
+})(false);</script>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1" name="viewport">
+<title>锂电项目饭桌谈判：价格拉锯与合作规矩</title>
+<meta content="延续车间工单风终稿：钢灰蓝页面底配安全橙强调色，Part 分区用斜纹警戒条与等宽编号；价格档、账期、牛米档用台阶与刻度 SVG 承载，派工单、齿孔票据、状态徽章与便签墙承载现场信息，保留整套与单买包的利润切换面板，整体还原工厂饭桌上边吃边谈生意的现场感。" name="design-direction">
+<meta content="substantive" name="content-status">
+<meta content="doc" name="artifact-kind">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;overflow-x:clip;color-scheme:light dark}
+:root{
+--page-bg:#dfe5ea;--surface:#f7f9fb;--surface2:#edf1f5;--ink:#1c2830;--ink2:#57646f;
+--accent:#e8630c;--accent-soft:#fbe3d2;--line:#b9c4cd;--line2:#d3dbe2;
+--ok:#2e7d43;--ok-soft:#e0efe5;--amber:#b97a12;--amber-soft:#f7ecd4;--bad:#c2482f;--bad-soft:#f6ddd7;
+--mono:"JetBrains Mono","SFMono-Regular",Consolas,"Courier New",monospace;
+--font:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+:root{--page-bg:#141b21;--surface:#1e272e;--surface2:#25303a;--ink:#e8eef2;--ink2:#9db0bd;
+--accent:#ff7a24;--accent-soft:#3d2b1b;--line:#3a4a56;--line2:#2e3b46;
+--ok:#5bbf77;--ok-soft:#1e3328;--amber:#d99a2b;--amber-soft:#38301c;--bad:#e0705a;--bad-soft:#3c241f}
+}
+html,body{background-color:var(--page-bg)}
+body{font-family:var(--font);color:var(--ink);line-height:1.65}
+.page{--page-gutter:20px;width:100%;max-width:720px;margin-inline:auto;padding-inline:var(--page-gutter);padding-bottom:44px}
+p{margin:.4em 0}
+.lead{margin:.2em 0 .9em}
+.lead,.note{font-size:14.5px;color:var(--ink);max-width:64ch}
+.note{color:var(--ink2);font-size:13.5px;border-left:3px solid var(--line);padding:2px 0 2px 10px;margin:12px 0 0}
+/* ---------- 首屏 ---------- */
+.hero{padding:34px 0 6px}
+.eyebrow{font-family:var(--mono);font-size:12.5px;letter-spacing:.22em;color:var(--accent);font-weight:700}
+.hero h1{font-size:clamp(25px,6vw,33px);line-height:1.28;margin:.35em 0 .3em;font-weight:800}
+.hero .sub{font-size:14.5px;color:var(--ink2);max-width:56ch;margin:0 0 10px}
+.hero .art{margin-top:6px}
+/* ---------- Part 分区 ---------- */
+.part{display:flex;align-items:center;gap:12px;margin:34px 0 14px}
+.pno{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.12em;background:var(--accent);color:#fff;padding:4px 9px;border-radius:3px;white-space:nowrap}
+.ptitle{font-size:17px;margin:0;font-weight:800;white-space:nowrap}
+.pline{flex:1;min-width:24px;height:8px;border-radius:4px;background:repeating-linear-gradient(45deg,var(--accent) 0 5px,transparent 5px 11px);opacity:.45}
+/* ---------- 模块外壳 ---------- */
+.mod{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 16px 18px;margin:14px 0;box-shadow:0 1px 0 rgba(28,40,48,.06)}
+.mhead{display:flex;align-items:baseline;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.mno{font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--accent);letter-spacing:.08em;white-space:nowrap}
+.mhead h2{font-size:16.5px;margin:0;font-weight:800}
+/* ---------- 图件通用 ---------- */
+figure{margin:14px 0 4px}
+figcaption{font-size:13px;color:var(--ink2);margin-top:7px;max-width:64ch}
+figure svg{display:block;max-width:100%;height:auto;margin-inline:auto;color:var(--ink)}
+.duo{display:grid;grid-template-columns:1fr;gap:6px}
+@media (min-width:640px){.duo{grid-template-columns:1fr 1fr;gap:14px;align-items:start}}
+.duo figure{margin:8px 0 2px}
+/* ---------- 徽章与状态 ---------- */
+.b{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:700;padding:1px 7px;border-radius:3px;white-space:nowrap}
+.b.ok{background:var(--ok-soft);color:var(--ok)}
+.b.doing{background:var(--amber-soft);color:var(--amber)}
+.b.todo{background:var(--surface2);color:var(--ink2)}
+.b.stop{background:var(--bad-soft);color:var(--bad)}
+/* ---------- 齿孔票据 ---------- */
+.ticket{position:relative;background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:13px 16px;margin:12px 0}
+.ticket::before,.ticket::after{content:"";position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:var(--surface);border:1px solid var(--line);transform:translateY(-50%)}
+.ticket::before{left:-9px}.ticket::after{right:-9px}
+.ticket .thead{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px dashed var(--line);padding-bottom:8px;margin-bottom:8px;flex-wrap:wrap}
+.ticket .thead b{font-size:14.5px}
+.ticket .thead .tno{font-family:var(--mono);font-size:11.5px;color:var(--accent);font-weight:700}
+.trow{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-bottom:1px dotted var(--line2);font-size:13.5px;min-width:0}
+.trow:last-child{border-bottom:none}
+.trow .tl{flex:0 0 auto;min-width:5.2em;color:var(--ink2)}
+.trow .tv{flex:1;min-width:0;overflow-wrap:anywhere}
+.trow .tv b{color:var(--accent)}
+.ticket .warnbar{margin-top:10px;background:var(--bad-soft);color:var(--bad);border-left:4px solid var(--bad);padding:8px 10px;border-radius:4px;font-size:13.5px}
+.ticket .okbar{margin-top:10px;background:var(--ok-soft);color:var(--ok);border-left:4px solid var(--ok);padding:8px 10px;border-radius:4px;font-size:13.5px}
+/* ---------- 派工单 ---------- */
+.dispatch{margin:12px 0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface2)}
+.dispatch .dhead{background:var(--accent);color:#fff;font-family:var(--mono);font-size:12.5px;font-weight:700;letter-spacing:.1em;padding:7px 14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dispatch .drow{display:flex;gap:10px;padding:7px 14px;border-bottom:1px dashed var(--line2);font-size:13.5px;min-width:0}
+.dispatch .drow:last-of-type{border-bottom:none}
+.dispatch .dl{flex:0 0 4.6em;color:var(--ink2)}
+.dispatch .dv{flex:1;min-width:0;overflow-wrap:anywhere}
+.dispatch .dfoot{border-top:1px dashed var(--line);padding:7px 14px 9px;font-size:12px;color:var(--ink2);font-family:var(--mono);letter-spacing:.06em}
+/* ---------- 数字卡 ---------- */
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 2px}
+@media (min-width:640px){.cards{grid-template-columns:repeat(4,1fr)}}
+.card{background:var(--surface2);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:6px;padding:10px 11px;min-width:0}
+.card .num{font-family:var(--mono);font-size:21px;font-weight:800;color:var(--accent);line-height:1.2;overflow-wrap:anywhere}
+.card .lab{font-size:12.5px;color:var(--ink2);margin-top:3px;line-height:1.5}
+/* ---------- 三卡对照 ---------- */
+.trio{display:grid;grid-template-columns:1fr;gap:10px;margin:12px 0 2px}
+@media (min-width:640px){.trio{grid-template-columns:repeat(3,1fr)}}
+.rc{background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:11px 12px;min-width:0}
+.rc h3{margin:0 0 5px;font-size:14.5px;display:flex;align-items:center;gap:7px}
+.rc .dot{width:9px;height:9px;border-radius:2px;flex:0 0 auto}
+.rc p{font-size:13px;color:var(--ink2);margin:0}
+/* ---------- 贴牌对照条 ---------- */
+.strip{display:grid;grid-template-columns:1fr;gap:8px;margin:12px 0 2px}
+@media (min-width:640px){.strip{grid-template-columns:repeat(3,1fr)}}
+.cell{background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:10px 12px;text-align:center;min-width:0}
+.cell .from{font-size:14px;font-weight:700}
+.cell .arr{color:var(--accent);font-weight:800;font-size:15px;margin:2px 0}
+.cell .to{font-size:14.5px;font-weight:800;color:var(--accent)}
+.cell .memo{font-size:12.5px;color:var(--ink2);margin-top:4px}
+/* ---------- 量级条 ---------- */
+.scale{margin:12px 0 2px;display:grid;gap:10px}
+.srow{min-width:0}
+.srow .slab{font-size:13.5px;margin-bottom:4px}
+.sbar{height:22px;border-radius:4px;background:var(--surface2);border:1px solid var(--line);position:relative;overflow:hidden}
+.sbar i{position:absolute;inset:0 auto 0 0;border-radius:3px;display:block}
+.sbar.past i{width:14%;background:var(--line)}
+.sbar.now i{width:100%;background:repeating-linear-gradient(45deg,var(--accent) 0 8px,#f39a55 8px 16px)}
+.srow .sv{font-family:var(--mono);font-size:12.5px;color:var(--ink2);margin-top:3px}
+/* ---------- 交互面板 ---------- */
+.panel{border:1px solid var(--line);border-radius:8px;background:var(--surface2);margin:12px 0;overflow:hidden}
+.ptabs{display:flex;border-bottom:1px solid var(--line)}
+.ptabs button{flex:1;border:none;background:transparent;font:inherit;font-size:14px;font-weight:700;color:var(--ink2);padding:11px 6px;cursor:pointer;border-bottom:3px solid transparent;min-width:0}
+.ptabs button.on{color:var(--accent);border-bottom-color:var(--accent);background:var(--surface)}
+.pane{display:none;padding:13px 15px 15px}
+.pane.show{display:block}
+.pane h3{margin:0 0 7px;font-size:15px}
+.pane ul{margin:0;padding-left:1.2em;font-size:13.5px;color:var(--ink)}
+.pane li{margin:4px 0}
+.pane .demo{margin-top:9px;font-size:12px;color:var(--ink2);font-family:var(--mono)}
+/* ---------- 宝科步骤 ---------- */
+.steps{display:grid;grid-template-columns:1fr;gap:8px;margin:12px 0 2px}
+@media (min-width:640px){.steps{grid-template-columns:repeat(3,1fr)}}
+.step{background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:11px 12px;min-width:0}
+.step .sn{font-family:var(--mono);font-size:12px;font-weight:800;color:var(--accent)}
+.step h3{margin:3px 0 4px;font-size:14.5px}
+.step p{margin:0;font-size:13px;color:var(--ink2)}
+/* ---------- 观察板 ---------- */
+.board{display:grid;grid-template-columns:1fr;gap:10px;margin:12px 0 2px}
+@media (min-width:640px){.board{grid-template-columns:repeat(3,1fr)}}
+.bk{background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:11px 12px;min-width:0}
+.bk h3{margin:0 0 6px;font-size:14px;color:var(--accent)}
+.bk p{font-size:13px;color:var(--ink);margin:0 0 5px}
+.bk p:last-child{margin-bottom:0}
+/* ---------- 便签墙 ---------- */
+.wall{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0 2px}
+@media (min-width:640px){.wall{grid-template-columns:repeat(4,1fr)}}
+.stick{position:relative;background:var(--surface2);border:1px solid var(--line2);border-radius:3px;padding:14px 11px 11px;font-size:12.5px;line-height:1.6;min-width:0;overflow-wrap:anywhere;box-shadow:2px 3px 0 rgba(28,40,48,.08)}
+.stick::before{content:"";position:absolute;top:-7px;left:50%;transform:translateX(-50%) rotate(-2deg);width:52px;height:13px;background:rgba(120,140,155,.28);border:1px solid rgba(120,140,155,.2)}
+.stick:nth-child(2n){transform:rotate(1.1deg)}
+.stick:nth-child(3n){transform:rotate(-1.2deg)}
+.stick:nth-child(5n){background:var(--accent-soft)}
+.stick:nth-child(7n){background:var(--ok-soft)}
+.stick b{display:block;font-size:13px;margin-bottom:2px}
+footer.f{margin-top:30px;font-family:var(--mono);font-size:11.5px;color:var(--ink2);letter-spacing:.14em;text-align:center}
+</style>
+<style id="recording-agent-mobile-safety">
+/* Component-name-agnostic mobile safety net.
+   Structural guarantees are expressed against CSS Grid/Flex behaviour and
+   generic attribute hooks rather than a fixed class vocabulary, so generating
+   models may invent component names freely for any recording type. */
+*, *::before, *::after { box-sizing: border-box; }
+html { width: 100%; min-width: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { width: 100%; min-width: 0; margin: 0; overflow-wrap: break-word; }
+main, header, footer, nav, section, article, aside, figure, div, ul, ol, li, dl, dd, details { min-width: 0; }
+img, picture, video, canvas, svg { display: block; max-width: 100%; height: auto; }
+pre, code, kbd, samp { max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+h1, h2, h3, h4, h5, h6, p, li, td, th, dt, dd, blockquote, figcaption { overflow-wrap: anywhere; }
+input, textarea, select, button { max-width: 100%; font: inherit; }
+/* Any table gets a scroll container by intent or by generic hook. */
+.table-scroll, .table-wrap, .matrix-wrap, [data-table-scroll], [data-scroll-x] {
+  max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+}
+.table-scroll > table, .table-wrap > table, .matrix-wrap > table,
+[data-table-scroll] > table, [data-scroll-x] > table { margin: 0; }
+/* Numbered step rows: keep body copy out of the counter track. */
+.step-item, [data-step-item] { grid-template-columns: 32px minmax(0, 1fr) !important; }
+.step-item::before, [data-step-item]::before { grid-column: 1 !important; grid-row: 1 !important; }
+.step-item > :empty, [data-step-item] > :empty { display: none !important; }
+.step-item > *, [data-step-item] > * { grid-column: 2 !important; min-width: 0 !important; }
+.data-value, .metric-value, [data-value] { max-width: 100%; font-variant-numeric: tabular-nums; }
+/* A single surviving child of ANY grid spans the full row. Applied to every
+   element that declares a grid, so unknown component names are covered too. */
+[class*="grid"] > :only-child,
+[class*="board"] > :only-child,
+[class*="cluster"] > :only-child,
+[class*="row"] > :only-child,
+[class*="split"] > :only-child,
+[class*="cols"] > :only-child,
+[class*="columns"] > :only-child,
+[class*="layout"] > :only-child,
+[class*="panel"] > :only-child,
+[data-grid] > :only-child,
+[data-cols] > :only-child {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+}
+@media (max-width: 600px) {
+  body { font-size: 14.5px !important; line-height: 1.62 !important; }
+  :where(body > main, body > .report-shell, body > .report, body > .container, body > [data-shell]) {
+    width: calc(100% - 40px) !important;
+    max-width: 100% !important;
+    margin-inline: auto !important;
+  }
+  h1 { font-size: 29px !important; line-height: 1.22 !important; letter-spacing: 0 !important; }
+  h2 { font-size: 22px !important; line-height: 1.3 !important; letter-spacing: 0 !important; }
+  h3 { font-size: 16px !important; line-height: 1.42 !important; letter-spacing: 0 !important; }
+  /* Generic collapse: every multi-column grid becomes single column unless it
+     explicitly opts into staying paired (data-keep-columns) or is a table. */
+  [class*="grid"]:not([data-keep-columns]),
+  [class*="board"]:not([data-keep-columns]),
+  [class*="split"]:not([data-keep-columns]),
+  [class*="cols"]:not([data-keep-columns]),
+  [class*="columns"]:not([data-keep-columns]),
+  [class*="layout"]:not([data-keep-columns]),
+  [data-grid]:not([data-keep-columns]) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  /* Compact numeric clusters may stay two-up, but a trailing odd card must
+     span both columns so no empty half-row is left on narrow screens. */
+  [data-keep-columns] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  [data-keep-columns] > :last-child:nth-child(odd) { grid-column: 1 / -1 !important; }
+  [data-span-all], [data-value-kind="formula"], [data-value-kind="range"] { grid-column: 1 / -1 !important; }
+  /* Horizontal flows become vertical. */
+  [class*="flow"], [class*="chain"], [class*="timeline"] { flex-direction: column !important; }
+  [class*="arrow"] { transform: rotate(90deg); min-height: 16px !important; }
+  table { font-size: 12.5px; }
+  th, td { padding: 9px 8px !important; }
+  nav { max-width: 100%; }
+  nav[data-scrollable] { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; }
+  button, summary, [role="button"] { min-width: 44px; min-height: 44px; }
+  nav a { display: inline-flex; min-width: 44px; min-height: 44px; padding: 6px 10px !important; align-items: center; justify-content: center; font-size: 12.5px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+</style>
+<style id="recording-agent-first-viewport-safety">
+body > :first-child { margin-top: 0 !important; }
+:where(body, body > main, [class*="shell"], [class*="container"]) > :where(
+  [class*="hero"], [class*="cover"], [data-hero]
+):first-child {
+  min-height: auto !important;
+  max-height: none !important;
+  margin-top: 0 !important;
+  padding-top: min(40px, 8vw) !important;
+}
+@media (max-width: 600px) {
+  :where(body, body > main, [class*="shell"], [class*="container"]) > :where(
+    [class*="hero"], [class*="cover"], [data-hero]
+  ):first-child { padding-top: 20px !important; }
+}
+</style>
+<style>
+@media (max-width:600px){
+  .ptitle{white-space:normal}
+  .pline{min-width:12px}
+}
+</style></head>
+<body>
+<div class="page">
+<header class="hero">
+<div class="eyebrow">车间饭桌 · 生意现场</div>
+<h1>锂电项目饭桌谈判：价格拉锯与合作规矩</h1>
+<p class="sub">永康工具厂边吃边谈：订单基本敲定，价格仍在拉锯，明天动身去宁波当面解壳板僵局。</p>
+<div class="art">
+<svg aria-label="饭桌静物：报价票据、牛米台阶与一杯茶" height="130" role="img" viewBox="0 0 400 130" width="400">
+<defs>
+<pattern height="12" id="hh1" patternTransform="rotate(45)" patternUnits="userSpaceOnUse" width="12">
+<rect fill="none" height="12" width="12"></rect><rect fill="var(--accent)" height="12" width="5"></rect>
+</pattern>
+</defs>
+<g transform="rotate(-3 105 69)">
+<rect fill="var(--surface)" height="88" rx="4" stroke="var(--line)" stroke-width="1.5" width="150" x="30" y="25"></rect>
+<line stroke="var(--line)" stroke-dasharray="4 3" x1="30" x2="180" y1="47" y2="47"></line>
+<rect fill="var(--line2)" height="7" rx="2" width="86" x="46" y="60"></rect>
+<rect fill="var(--line2)" height="7" rx="2" width="66" x="46" y="76"></rect>
+<ellipse cx="88" cy="80" fill="none" rx="58" ry="14" stroke="var(--accent)" stroke-width="2.5" transform="rotate(-4 88 80)"></ellipse>
+<rect fill="var(--accent)" height="7" opacity=".8" rx="2" width="46" x="46" y="94"></rect>
+</g>
+<g>
+<rect fill="var(--line)" height="20" opacity=".55" width="30" x="204" y="92"></rect>
+<rect fill="var(--accent)" height="36" opacity=".55" width="30" x="240" y="76"></rect>
+<rect fill="var(--accent)" height="54" width="30" x="276" y="58"></rect>
+</g>
+<g fill="none" stroke="var(--line)" stroke-width="2">
+<path d="M352 62 q4 -12 0 -18"></path><path d="M366 62 q4 -12 0 -18"></path>
+</g>
+<rect fill="var(--surface)" height="46" rx="7" stroke="var(--ink)" stroke-width="2" width="54" x="332" y="66"></rect>
+<path d="M386 76 q14 8 0 22" fill="none" stroke="var(--ink)" stroke-width="2.5"></path>
+<rect fill="url(#hh1)" height="12" opacity=".5" width="400" x="0" y="118"></rect>
+</svg>
+</div>
+</header>
+<div class="part"><span class="pno">PART 01</span><h2 class="ptitle">锂电项目：卡在价格上的新机会</h2><i class="pline"></i></div>
+<section class="mod">
+<div class="mhead"><span class="mno">M-01</span><h2>改模无门：拿客户的壳，配我们的板</h2></div>
+<p class="lead">客户的壳已经开好、框架全定死，改模改不了。解出来的路只有一条：拿他的壳，配我们已研发好的板。</p>
+<figure data-visual-design="机制示意图｜改模路线划叉，只剩拿壳配板一条实线" data-visual-id="shell-plate-deadlock" data-visual-relation="壳框架定死且不能改模，唯一解是拿壳配我们的板" data-visual-source="改模改不了，就你要配我们的板子去做…你自己框架全定完了" data-visual-title="壳与板子的配合僵局" data-visual-type="机制示意图｜改模路线划叉，只剩拿壳配板一条实线">
+<svg aria-label="壳板僵局机制图" height="220" role="img" viewBox="0 0 360 220" width="360">
+<rect fill="var(--surface2)" height="60" rx="8" stroke="var(--line)" stroke-width="1.5" width="110" x="16" y="80"></rect>
+<text fill="var(--ink)" font-size="15" font-weight="700" text-anchor="middle" x="71" y="106">客户壳</text>
+<text fill="var(--ink2)" font-size="13" text-anchor="middle" x="71" y="126">框架定死</text>
+<line stroke="var(--ink2)" stroke-dasharray="5 4" stroke-width="1.5" x1="126" x2="206" y1="95" y2="60"></line>
+<rect fill="var(--surface2)" height="46" rx="8" stroke="var(--line)" stroke-dasharray="5 4" stroke-width="1.5" width="134" x="210" y="38"></rect>
+<text fill="var(--ink2)" font-size="15" text-anchor="middle" x="277" y="57">改模</text>
+<text fill="var(--ink2)" font-size="13" text-anchor="middle" x="277" y="75">走不通</text>
+<line stroke="var(--bad)" stroke-width="3" x1="218" x2="336" y1="42" y2="80"></line>
+<line stroke="var(--bad)" stroke-width="3" x1="336" x2="218" y1="42" y2="80"></line>
+<line stroke="var(--accent)" stroke-width="2.5" x1="126" x2="202" y1="125" y2="148"></line>
+<polygon fill="var(--accent)" points="210,150 194,144 198,156"></polygon>
+<rect fill="var(--surface)" height="46" rx="8" stroke="var(--accent)" stroke-width="2" width="134" x="210" y="128"></rect>
+<text fill="var(--ink)" font-size="14" font-weight="700" text-anchor="middle" x="277" y="147">配我们的板</text>
+<text fill="var(--accent)" font-size="13" text-anchor="middle" x="277" y="165">已研发好</text>
+<line stroke="var(--line)" stroke-dasharray="3 4" x1="16" x2="344" y1="200" y2="200"></line>
+<text fill="var(--ink2)" font-size="13" text-anchor="middle" x="180" y="215">别再死咬原厂电池包不放</text>
+</svg>
+<figcaption>壳板各自定死、谁也改不了谁，只能当面协商怎么拼到一起。</figcaption>
+</figure>
+<figure data-visual-design="派工单组件｜表头事由加行式条目，虚线撕口" data-visual-id="ningbo-dispatch" data-visual-relation="壳板僵局的出口是当面协商，明天就动身" data-visual-source="我们明天去宁波谈这个事情…直接找客户…谈一下具体到底是什么需求" data-visual-title="宁波行程派工单" data-visual-type="派工单组件｜表头事由加行式条目，虚线撕口">
+<div class="dispatch">
+<div class="dhead"><span>派工单 · 宁波</span><span>NO.016</span></div>
+<div class="drow"><span class="dl">事由</span><span class="dv">面谈壳板配合，摸清客户真实需求</span></div>
+<div class="drow"><span class="dl">对象</span><span class="dv">直接找硬牌客户，不上中间环节</span></div>
+<div class="drow"><span class="dl">行程</span><span class="dv">明天出发宁波、当天回；下星期再跑宁波、上海</span></div>
+<div class="drow"><span class="dl">同行</span><span class="dv">说好一起过去，直接跟客户当面敲</span></div>
+<div class="dfoot">※ 客户只有周一有空档 — 档期以客户为准</div>
+</div>
+</figure>
+<p class="note">新板走电商包销，头一家给这个客户用——这也是拿壳配板的底气。</p>
+</section>
+<section class="mod">
+<div class="mhead"><span class="mno">M-02</span><h2>价格对垒：50 牛档底线 vs 四五块差价</h2></div>
+<p class="lead">价格是全场的火药桶：老胡守住 50 牛米档的底线，客户那边嫌只差四五块、犯不着换厂。</p>
+<div class="duo" data-grid="">
+<figure data-visual-design="台阶对比图｜两级台阶加更低档划叉，40 牛米标注指向上档" data-visual-id="price-steps" data-visual-relation="40 牛米级别的活按 50 牛米档报价，再低一档老胡不愿接" data-visual-source="我估计是40牛米左右的东西…50这档已经最低了，他再往下去他不想去" data-visual-title="价格档位台阶：50 牛档是底线" data-visual-type="台阶对比图｜两级台阶加更低档划叉，40 牛米标注指向上档">
+<svg aria-label="价格档位台阶图" height="210" role="img" viewBox="0 0 360 210" width="360">
+<rect fill="var(--surface2)" height="40" rx="4" stroke="var(--ink2)" stroke-dasharray="5 4" stroke-width="1.5" width="100" x="24" y="140"></rect>
+<text fill="var(--ink)" font-size="15" font-weight="700" text-anchor="middle" x="74" y="158">40 牛米</text>
+<text fill="var(--ink2)" font-size="13" text-anchor="middle" x="74" y="175">活本身</text>
+<line stroke="var(--accent)" stroke-width="2.5" x1="124" x2="144" y1="138" y2="128"></line>
+<polygon fill="var(--accent)" points="150,124 136,126 144,136"></polygon>
+<rect fill="var(--accent-soft)" height="70" rx="4" stroke="var(--accent)" stroke-width="2" width="100" x="148" y="110"></rect>
+<text fill="var(--ink)" font-size="15" font-weight="700" text-anchor="middle" x="198" y="138">50 牛档</text>
+<text fill="var(--ink2)" font-size="13" text-anchor="middle" x="198" y="156">报价底线</text>
+<text fill="var(--accent)" font-size="13" text-anchor="middle" x="198" y="173">最低档</text>
+<rect fill="var(--surface2)" height="70" rx="4" stroke="var(--line)" stroke-width="1.5" width="64" x="272" y="110"></rect>
+<text fill="var(--ink2)" font-size="13" text-anchor="middle" x="304" y="151">再低不干</text>
+<line stroke="var(--bad)" stroke-width="3" x1="278" x2="330" y1="116" y2="174"></line>
+<line stroke="var(--bad)" stroke-width="3" x1="330" x2="278" y1="116" y2="174"></line>
+<line stroke="var(--ink2)" stroke-width="1.5" x1="16" x2="344" y1="180" y2="180"></line>
+</svg>
+<figcaption>老胡的理：这是 40 牛米级别的活，得按 50 牛米档的成本做；50 档已是最底，往下不接。</figcaption>
+</figure>
+<figure data-visual-design="对比条形图｜两条横向报价条，价差缺口橙色标出" data-visual-id="price-gap-bars" data-visual-relation="客户那边报出的价只比我们低四五块，换厂动力不足" data-visual-source="相差报出来的价格相差四五块钱…就没必要去换啊" data-visual-title="两边报价只差四五块" data-visual-type="对比条形图｜两条横向报价条，价差缺口橙色标出">
+<svg aria-label="两边报价对比条形图" height="180" role="img" viewBox="0 0 360 180" width="360">
+<text fill="var(--ink)" font-size="14" x="20" y="36">我们报出</text>
+<rect fill="var(--accent)" height="28" opacity=".85" rx="4" width="260" x="20" y="46"></rect>
+<text fill="var(--ink)" font-size="14" x="20" y="102">客户那边报出</text>
+<rect fill="var(--line)" height="28" rx="4" width="230" x="20" y="112"></rect>
+<line stroke="var(--ink2)" stroke-dasharray="4 4" x1="250" x2="250" y1="40" y2="150"></line>
+<path d="M254 92 h44 M298 92 l-8 -5 M298 92 l-8 5" fill="none" stroke="var(--accent)" stroke-width="2"></path>
+<text fill="var(--accent)" font-size="14" font-weight="700" x="258" y="80">差 4–5 块</text>
+<text fill="var(--ink2)" font-size="12.5" x="20" y="170">条长示意，非按比例</text>
+</svg>
+<figcaption>客户原话：差四五块就没必要换。以前那款供应商正是一年 2000 多万的单子，因为价格高了被走掉。</figcaption>
+</figure>
+</div>
+<figure data-visual-design="齿孔小票｜横条票据列出参照价与老胡结论" data-visual-id="grinder-ticket" data-visual-relation="600 瓦角磨机只卖六七十块，老胡不想碰这类低价单" data-visual-source="就像角磨机一样吧，你说做600瓦六七十块不想做对吧？" data-visual-title="老胡的账：角磨机参照票" data-visual-type="齿孔小票｜横条票据列出参照价与老胡结论">
+<div class="ticket" style="margin-top:6px">
+<div class="thead"><b>参照件 · 低价单</b><span class="tno">REF-600W</span></div>
+<div class="trow"><span class="tl">参照品</span><span class="tv">600 瓦角磨机，出厂六七十块</span></div>
+<div class="trow"><span class="tl">结论</span><span class="tv"><b>老胡不想做</b>——锂电新单的顾虑同一来源</span></div>
+</div>
+</figure>
+<p class="note">就算做成，单台也就赚 3 块上下，靠量补。说话人对体量的判断：这个项目 2500 万打底。</p>
+</section>
+<section class="mod">
+<div class="mhead"><span class="mno">M-03</span><h2>电池包才是堵点：利润按整套算</h2></div>
+<p class="lead">机头 70 来块差不多能过，真正下不来的是电池包。账怎么算，两人掰扯清了：整套出按整套赚，单买包必须单独加利润。</p>
+<figure data-visual-design="交互切换面板｜切换整套出与单独买包，即时显示利润落点" data-visual-id="bundle-vs-single" data-visual-relation="整套价里赚一次利润；单独买包必须在电池包上单独加利润" data-visual-source="你肯定是按整套赚…如果我们单独找你买包，那肯定你你这个价格肯定是要利润要加上去" data-visual-title="整套与单买包的利润落点切换" data-visual-type="交互切换面板｜切换整套出与单独买包，即时显示利润落点">
+<div class="panel">
+<div class="ptabs">
+<button class="on" data-t="p-bundle">整套出</button>
+<button data-t="p-single">单独买包</button>
+</div>
+<div class="pane show" id="p-bundle">
+<h3>利润落在整套价里</h3>
+<ul>
+<li>机头 + 电池包 + 充电器打包，按整套价一次赚。</li>
+<li>电池包不单独抽利润，整套里让掉。</li>
+<li>管控费按总额约 5 个点走，两边不会叠成 10 个点。</li>
+</ul>
+<div class="demo">按谈话口径的示意 · 非报价单</div>
+</div>
+<div class="pane" id="p-single">
+<h3>利润必须加在包上</h3>
+<ul>
+<li>电池包单独计价，利润要明着加上去。</li>
+<li>不然单台差几毛，报价里根本看不出来。</li>
+<li>管理费照收——不挣你钱，管理费还有。</li>
+</ul>
+<div class="demo">按谈话口径的示意 · 非报价单</div>
+</div>
+</div>
+</figure>
+<p class="note">拿他们的壳照原样做，成本若跟外购一样，就是人家成本更高：我们管控严不占优，人家设备好、现在全力做大包。</p>
+</section>
+<section class="mod">
+<div class="mhead"><span class="mno">M-04</span><h2>电芯方案：Type-C 一票否决，打客户牌</h2></div>
+<p class="lead">方案红线很干脆：Type-C 出于安全直接不做；三星电芯正在测；电芯打牌跟着倍率档走。</p>
+<p class="lead">
+<span class="b stop">否决</span> Type-C：装在外面就废了，直接不给他做&nbsp;&nbsp;
+    <span class="b stop">否决</span> 3.0 包：不能用&nbsp;&nbsp;
+    <span class="b doing">测试中</span> 三星电芯
+  </p>
+<figure data-visual-design="贴牌对照条｜三格并排，倍率档箭头指向牌名加备注" data-visual-id="cell-brand-strip" data-visual-relation="全季 10C 打阳光、15C 打天鹏，欧舒卡全打客户牌" data-visual-source="全姐10C的是打阳光的，15C是打天鹏的…欧舒卡就全是打他的牌…你也上来直接打客户牌" data-visual-title="电芯打牌对照" data-visual-type="贴牌对照条｜三格并排，倍率档箭头指向牌名加备注">
+<div class="strip" data-grid="">
+<div class="cell"><div class="from">全季 10C</div><div class="arr">↓ 打</div><div class="to">阳光</div><div class="memo">锂电 120G 档</div></div>
+<div class="cell"><div class="from">全季 15C</div><div class="arr">↓ 打</div><div class="to">天鹏</div><div class="memo">高倍率档</div></div>
+<div class="cell"><div class="from">欧舒卡</div><div class="arr">↓ 打</div><div class="to">客户牌</div><div class="memo">建议直接照做</div></div>
+</div>
+<figcaption>俄罗斯低温性能差 10°C——打客户牌在俄罗斯更好卖，也不必拘着电芯厂的名。</figcaption>
+</figure>
+</section>
+<section class="mod">
+<div class="mhead"><span class="mno">M-05</span><h2>报价核算待办：照 85 做，按 75 合</h2></div>
+<p class="lead">散会前的算账清单：价格按海杰版本重整，BOM 交张祥毅核，电池包照我们给的包成本核算。</p>
+<figure data-visual-design="齿孔待办票｜状态徽章逐条列目标价、BOM 核算与否决项" data-visual-id="quote-todo" data-visual-relation="目标价 85 核算，75 含彩盒照 75 合，BOM 待核" data-visual-source="比如说85能做，那照85的去做对吧…那我们照75去合对吧" data-visual-title="报价核算与方案待办票" data-visual-type="齿孔待办票｜状态徽章逐条列目标价、BOM 核算与否决项">
+<div class="ticket">
+<div class="thead"><b>报价核算票</b><span class="tno">QT-85</span></div>
+<div class="trow"><span class="b todo">版本</span><span class="tv">价格按海杰版本重整，重新整理一遍</span></div>
+<div class="trow"><span class="b todo">BOM</span><span class="tv">交张祥毅核，电池包全部按"我们给的包"成本核算</span></div>
+<div class="trow"><span class="b doing">目标</span><span class="tv">85 能做就照 <b>85</b> 做</span></div>
+<div class="trow"><span class="b doing">对标</span><span class="tv">对方 75 含彩盒，就照 <b>75</b> 合</span></div>
+<div class="trow"><span class="b ok">机头</span><span class="tv">含彩盒报 <b>79</b>（70 来块的活）</span></div>
+<div class="trow"><span class="b ok">参考</span><span class="tv">巨星宁波报价 87 元机头＝东城全季，一问就是阳光那档</span></div>
+</div>
+<figcaption>机头不是堵点，堵点仍在电池包——所以核算重心全压在包的成本上。</figcaption>
+</figure>
+</section>
+<div class="part"><span class="pno">PART 02</span><h2 class="ptitle">客户分量与钱的现实</h2><i class="pline"></i></div>
+<section class="mod">
+<div class="mhead"><span class="mno">M-06</span><h2>客户分量：单客近 8000 万，展会超支</h2></div>
+<p class="lead">一个客户的体量顶别人一片生意——今年 5000 多万，锂电做回来接近 8000 万，难怪别人撬不动。</p>
+<figure data-visual-design="数字卡组｜四张并排数字卡呈现客户规模与展会投入" data-visual-id="client-scale-cards" data-visual-relation="单客体量 5000 万到近 8000 万，展会投入已超预算" data-visual-source="我们有5000多万了…接近8000万…展会一百六十几万…TH大概也是5000万" data-visual-title="客户分量数字卡" data-visual-type="数字卡组｜四张并排数字卡呈现客户规模与展会投入">
+<div class="cards" data-grid="">
+<div class="card"><div class="num">5000万+</div><div class="lab">今年这一客户的体量</div></div>
+<div class="card"><div class="num">≈8000万</div><div class="lab">锂电项目做回来之后</div></div>
+<div class="card"><div class="num">160万+</div><div class="lab">一次俄罗斯展会投入（最大展会之一）</div></div>
+<div class="card"><div class="num">4000–5000万</div><div class="lab">TH 品牌年度预算，已经超支</div></div>
+</div>
+</figure>
+<p class="note">对接人是财务总监出身，在俄罗斯权力很大，连塞钱都不敢塞；大项目都在我们手里，这就是护城河。</p>
+</section>
+<section class="mod">
+<div class="mhead"><span class="mno">M-07</span><h2>账期现实：条款 45 天，实拖 90 天</h2></div>
+<p class="lead">账期是温水煮青蛙：合同写 45 天，实际执行超 60，7 月的货款拖到前两天才付。</p>
+<figure data-visual-design="账期刻度图｜横向刻度轴标出 45/60/90 天三档，拖延区段橙色填充" data-visual-id="payment-terms-scale" data-visual-relation="合同口径 45 天，实际执行超 60 天，实际拖成 90 天" data-visual-source="我们正常都45天…现在实际执行估计都超60天了…事实上拖成90天了" data-visual-title="账期：条款 45 天，实际拖到 90 天" data-visual-type="账期刻度图｜横向刻度轴标出 45/60/90 天三档，拖延区段橙色填充">
+<svg aria-label="账期刻度图" height="160" role="img" viewBox="0 0 380 160" width="380">
+<rect fill="var(--amber)" height="12" opacity=".4" width="53" x="190" y="84"></rect>
+<rect fill="var(--accent)" height="12" opacity=".55" width="107" x="243" y="84"></rect>
+<line stroke="var(--ink2)" stroke-width="1.5" x1="30" x2="344" y1="90" y2="90"></line>
+<polygon fill="var(--ink2)" points="352,90 340,84 340,96"></polygon>
+<line stroke="var(--ink2)" x1="30" x2="30" y1="84" y2="96"></line>
+<line stroke="var(--ink2)" stroke-width="1.5" x1="190" x2="190" y1="80" y2="100"></line>
+<line stroke="var(--amber)" stroke-width="1.5" x1="243" x2="243" y1="80" y2="100"></line>
+<line stroke="var(--accent)" stroke-width="1.5" x1="350" x2="350" y1="80" y2="100"></line>
+<text fill="var(--ink)" font-size="14" font-weight="700" text-anchor="middle" x="190" y="58">条款 45 天</text>
+<text fill="var(--amber)" font-size="14" text-anchor="middle" x="243" y="122">实际超 60</text>
+<text fill="var(--accent)" font-size="14" font-weight="700" text-anchor="end" x="348" y="58">实拖 90 天</text>
+<text fill="var(--ink2)" font-size="13" x="30" y="112">0</text>
+<text fill="var(--ink2)" font-size="13" text-anchor="middle" x="190" y="112">45</text>
+<text fill="var(--ink2)" font-size="13" text-anchor="end" x="350" y="112">90 天</text>
+</svg>
+</figure>
+<p class="note">现在对工厂开口就是三四个月账期，45 天根本谈不下来；中信保保不了，好在客户走集团流程、到点从不催。体量：去年 1 个亿，今年已到 1.5 亿（开始控制）。</p>
+</section>
+<section class="mod">
+<div class="mhead"><span class="mno">M-08</span><h2>清货与渠道：85 折起谈，别被一家锁死</h2></div>
+<p class="lead">压了几年的俄罗斯现货得清了，85 折起谈；更要命的是渠道教训——俄罗斯绝不能被一家锁死。</p>
+<figure data-visual-design="齿孔票据｜逐条列清货与折扣，底部警示条讲和泰前车之鉴" data-visual-id="stock-clearance-ticket" data-visual-relation="尾货按 85 折起谈；俄罗斯渠道不能被一家控制，和泰就是前车之鉴" data-visual-source="一般是八五折…你这个俄罗斯怎么能被一家给控制？这是最致命的" data-visual-title="库存清货与渠道警示票" data-visual-type="齿孔票据｜逐条列清货与折扣，底部警示条讲和泰前车之鉴">
+<div class="ticket">
+<div class="thead"><b>清货 · 渠道票</b><span class="tno">ST-85</span></div>
+<div class="trow"><span class="tl">折扣</span><span class="tv">尾货 <b>85 折</b> 起谈——收家的价已算可以，再低收不了</span></div>
+<div class="trow"><span class="tl">和泰尾单</span><span class="tv">收尾约五六十万，再压下去就全套在手里</span></div>
+<div class="trow"><span class="tl">行情</span><span class="tv">铜铝在涨，趁现在还好赶紧出</span></div>
+<div class="trow"><span class="tl">东丽那批</span><span class="tv">价格谈得差不多，最后没处理成</span></div>
+<div class="warnbar">前车之鉴：和泰传申请破产——垫资太多、被爱国者品牌捆得太紧，爱国者在俄罗斯已经废了，几个亿拿不出来。教训：渠道被一家控制最致命，解法是款式错开、多家布局。</div>
+</div>
+</figure>
+<p class="note">跟俄罗斯做生意要绑有官方背景的：我们客户最大股东每月赴俄汇报，无论如何打不掉。</p>
+</section>
+<div class="part"><span class="pno">PART 03</span><h2 class="ptitle">档位与路线：量、价怎么取舍</h2><i class="pline"></i></div>
+<section class="mod">
+<div class="mhead"><span class="mno">M-09</span><h2>牛米档位：550 在卖，1300 才是爆款</h2></div>
+<p class="lead">起子机按牛米分档下菜：550 在卖、量已起来，850 不划算先搁置，1300 才是现在的爆款。</p>
+<figure data-visual-design="台阶对比图｜三级台阶，850 虚线搁置，1300 橙色高亮" data-visual-id="torque-ladder" data-visual-relation="550 在卖量已起，850 不实惠，1300 现在是爆款" data-visual-source="你现在不一个550吗？要么干1300好了，850不不实惠，1300现在都爆款" data-visual-title="牛米档位台阶：1300 是爆款" data-visual-type="台阶对比图｜三级台阶，850 虚线搁置，1300 橙色高亮">
+<svg aria-label="牛米档位台阶图" height="220" role="img" viewBox="0 0 360 220" width="360">
+<rect fill="var(--surface2)" height="40" rx="4" stroke="var(--line)" stroke-width="1.5" width="96" x="20" y="150"></rect>
+<text fill="var(--ink)" font-size="15" font-weight="700" text-anchor="middle" x="68" y="168">550 牛</text>
+<text fill="var(--ink2)" font-size="13" text-anchor="middle" x="68" y="185">在卖 · 量起</text>
+<rect fill="var(--surface2)" height="60" rx="4" stroke="var(--ink2)" stroke-dasharray="5 4" stroke-width="1.5" width="96" x="132" y="130"></rect>
+<text fill="var(--ink2)" font-size="15" text-anchor="middle" x="180" y="154">850 牛</text>
+<text fill="var(--ink2)" font-size="13" text-anchor="middle" x="180" y="172">不实惠 · 搁置</text>
+<rect fill="var(--accent-soft)" height="94" rx="4" stroke="var(--accent)" stroke-width="2" width="96" x="244" y="96"></rect>
+<text fill="var(--ink)" font-size="15" font-weight="700" text-anchor="middle" x="292" y="128">1300 牛</text>
+<text fill="var(--accent)" font-size="13" text-anchor="middle" x="292" y="146">现在爆款</text>
+<circle cx="292" cy="76" fill="var(--accent)" r="14"></circle>
+<text fill="#fff" font-size="14" font-weight="800" text-anchor="middle" x="292" y="81">爆</text>
+<line stroke="var(--ink2)" stroke-width="1.5" x1="16" x2="344" y1="190" y2="190"></line>
+</svg>
+<figcaption>1300 前一款跟钻还没卖完；去年那款是硬卖出去的，不可同日而语。</figcaption>
+</figure>
+</section>
+<section class="mod">
+<div class="mhead"><span class="mno">M-10</span><h2>三条价格路线：冲量、守价与高价失手</h2></div>
+<p class="lead">同一场行情，三条路线三种命：低端冲量、纯高价失手、守价但接受要求加码。</p>
+<figure data-visual-design="三卡对照｜低端冲量、高端守价、高价失手三张并排案例卡" data-visual-id="route-compare" data-visual-relation="低端有量利润薄，高端量少但相辅相成，纯高价走不动" data-visual-source="胡开人家走低端路线的下单都几万几万下…我宁可高一点…阿天是一个行情可能不对，在他走高价路线" data-visual-title="三条价格路线对照" data-visual-type="三卡对照｜低端冲量、高端守价、高价失手三张并排案例卡">
+<div class="trio" data-grid="">
+<div class="rc"><h3><span class="dot" style="background:var(--line)"></span>低端冲量 · 胡开</h3><p>下单几万台几万台地来，工厂看见量眼睛都红，但利润一路见底。</p></div>
+<div class="rc"><h3><span class="dot" style="background:var(--bad)"></span>高价失手 · 阿天</h3><p>行情不对还走高价路线，量起不来，最后卖不好，转给别人做。</p></div>
+<div class="rc"><h3><span class="dot" style="background:var(--accent)"></span>守价 · 我们</h3><p>宁可价高量少。代价是要求加码：开关改掉加 5 块、控制器程序换合理版、按雷亚标准——这类事要在研发阶段敲定，不然产线累死。</p></div>
+</div>
+</figure>
+<p class="note">我们自己的处境：原大客户废了、越南那头也废了，现在靠小客户撑着；银河想合作但压价太低，没接。</p>
+</section>
+<section class="mod">
+<div class="mhead"><span class="mno">M-11</span><h2>大单在 16 伏和钻上：几万台打底</h2></div>
+<p class="lead">真正的量在 16 伏和钻上：东坡 16 伏一单打底 1 万台往上，早不是铂金时代 500 台压单的光景。</p>
+<figure data-visual-design="量级条组件｜两代单量的横条对比加钻夹头价格行" data-visual-id="big-order-scale" data-visual-relation="东坡 16 伏单次上万台打底，铂金时代只有 500 台一单" data-visual-source="每次都几万台，几万台一订单反正是打底也就1万以上…都是500、500、500的压死的" data-visual-title="16 伏大单量级对比" data-visual-type="量级条组件｜两代单量的横条对比加钻夹头价格行">
+<div class="scale">
+<div class="srow">
+<div class="slab">铂金时代 · 单量压着谈</div>
+<div class="sbar past"><i></i></div>
+<div class="sv">500 台 / 单</div>
+</div>
+<div class="srow">
+<div class="slab">东坡 16 伏 · 现在的常态</div>
+<div class="sbar now"><i></i></div>
+<div class="sv">1 万+ 台 / 单，常态几万台</div>
+</div>
+</div>
+</figure>
+<p class="note">钻的量大：钻夹头报 79.5，对标机实际成本才 60 多（张祥毅核过）——量大了才有底气说"厂大就要这个价"。漏一套也就一套，产值一样。</p>
+</section>
+<div class="part"><span class="pno">PART 04</span><h2 class="ptitle">合作规矩：模具费、验货与防坑</h2><i class="pline"></i></div>
+<section class="mod">
+<div class="mhead"><span class="mno">M-12</span><h2>模具费默契：名义 12 万，实收个零头</h2></div>
+<p class="lead">模具费是江湖默契：名义 12 万，实收三四个零头，财务好过账，兄弟厂有活干。</p>
+<figure data-visual-design="齿孔票据｜名义价与实收价对照加承诺条" data-visual-id="mold-fee-ticket" data-visual-relation="模具费名义 12 万只象征收 3–4 万，后期量稳返还" data-visual-source="你这模具费本来照道理我要收12万，我都收了一点零头…假定后期稳定到量了我返给你啊" data-visual-title="模具费装样子票" data-visual-type="齿孔票据｜名义价与实收价对照加承诺条">
+<div class="ticket">
+<div class="thead"><b>模具费票</b><span class="tno">MF-120</span></div>
+<div class="trow"><span class="tl">名义价</span><span class="tv">12 万——别人开模的行情价</span></div>
+<div class="trow"><span class="tl">实收</span><span class="tv"><b>3–4 万零头</b>，"装个样子"让财务过掉</span></div>
+<div class="trow"><span class="tl">案例</span><span class="tv">A1120 电锤三年没动，靠电商独推新开 500 台，系统里查得到量；Z1320 也没下单，象征性掏一点</span></div>
+<div class="okbar">承诺：后期量稳了返给你，"别人的也算你的"——这就是把兄弟厂绑在返单上。</div>
+</div>
+</figure>
+<p class="note">我们那套已花 5 万，别人同规模要十几万——模具费不会天上掉下来，零头收法也是让出来的利。</p>
+</section>
+<section class="mod">
+<div class="mhead"><span class="mno">M-13</span><h2>宝科前车之鉴：测完样就自己出仿款</h2></div>
+<p class="lead">宝科的剧本要防：上门求合作、拉走样品慢慢测，最后自己出低端仿款。</p>
+<figure data-visual-design="警示时间线卡｜从上门求合作到自制仿款的三步警示" data-visual-id="baaoke-warning" data-visual-relation="拿样品测试后自己出低端仿款，合作方要防一手" data-visual-source="他拿着我们的一堆锂电机器测试…最后不是他自己…自己搞了吗…镍片全报废啊" data-visual-title="宝科模仿警示卡" data-visual-type="警示时间线卡｜从上门求合作到自制仿款的三步警示">
+<div class="steps" data-grid="">
+<div class="step"><span class="sn">STEP 1</span><h3>上门求合作</h3><p>来过好几次，一定要做，姿态给足。</p></div>
+<div class="step"><span class="sn">STEP 2</span><h3>拉样品测试</h3><p>锂电整机、钻、板、电池包全测过一遍。</p></div>
+<div class="step"><span class="sn">STEP 3</span><h3>自出仿款</h3><p>颜色一模一样、价格低很多，合作泡汤。</p></div>
+</div>
+</figure>
+<p class="note">自己干包不容易：镍片厚度搞错全报废，听说要厚点又全改一遍，原版包全废。客户朝三暮四的，让他们自己做就好——这点早提醒过于彪。</p>
+<p class="note">宝科还套供应商的钱：小充电器却做大家伙，政府已找过来问要不要接。对照我们：从不挪用供应商的钱，大家安心——这是口碑，也是底线。</p>
+</section>
+<section class="mod">
+<div class="mhead"><span class="mno">M-14</span><h2>现场协作：加急排产与验货默契</h2></div>
+<p class="lead">现场的事靠熟人和默契：主控球报废，一个电话安排加急；返工单拍照发客户，基本不用重验。</p>
+<figure data-visual-design="工单核对清单｜状态徽章逐条列现场交代事项与项目待办" data-visual-id="site-checklist" data-visual-relation="现场与产线事项各自独立，从已确认到待核不等" data-visual-source="铝标没事…湖面可能有点麻烦…主控里面…报废掉了…让他给我加加急排上去啊" data-visual-title="现场与产线核对单" data-visual-type="工单核对清单｜状态徽章逐条列现场交代事项与项目待办">
+<div class="ticket">
+<div class="thead"><b>现场核对单</b><span class="tno">CK-016</span></div>
+<div class="trow"><span class="b ok">已确认</span><span class="tv">铝标：没事</span></div>
+<div class="trow"><span class="b doing">待看</span><span class="tv">湖面件：可能有点麻烦</span></div>
+<div class="trow"><span class="b doing">进行中</span><span class="tv">电池壳：要想办法说服客户换塑料的</span></div>
+<div class="trow"><span class="b doing">加急</span><span class="tv">主控球报废：已打电话让郑小水加急排产</span></div>
+<div class="trow"><span class="b todo">自配</span><span class="tv">颜色没现成例子：让车间自己配</span></div>
+<div class="trow"><span class="b todo">待问</span><span class="tv">1629 角磨机 2.5 代高转速：清单里没有，等会去问</span></div>
+<div class="trow"><span class="b todo">对型号</span><span class="tv">1020 标准夹头（起子机）：CV251 一系对一遍</span></div>
+</div>
+</figure>
+<p class="note">验货默契：返工单两次都是拍视频发客户，一句话沟通掉，客户基本不来重验；第三方验货费我们自己掏，走品质部门申请。关系上：张工脾气屌，对客户凶、对我们知根知底；监工没架子，带去就行。</p>
+</section>
+<div class="part"><span class="pno">PART 05</span><h2 class="ptitle">工厂内情与饭桌闲话</h2><i class="pline"></i></div>
+<section class="mod">
+<div class="mhead"><span class="mno">M-15</span><h2>对方工厂内情：销售养着臃肿管理</h2></div>
+<p class="lead">合作厂的里子看得明白：老胡管销售，技术交接不上，管理费下不去，全靠销售养着。</p>
+<figure data-visual-design="观察板组件｜权力、人数与产线三块小卡拼贴" data-visual-id="factory-board" data-visual-relation="这家厂销售强势、管理偏重，产线订单与瘦身互相拉扯" data-visual-source="老池意思是老胡你就管销售…实际就是老胡管…管理人员偏多了…975个…订单又做不出来" data-visual-title="工厂内情观察板" data-visual-type="观察板组件｜权力、人数与产线三块小卡拼贴">
+<div class="board" data-grid="">
+<div class="bk"><h3>权力地图</h3><p>老胡＝销售；技术名义交老池、实际还在老胡手里，接不上就是接不上。</p><p>老板娘管钱，从她开始教育好：客户就是客户，笑脸相迎；对内跟计划三天两头吵。</p></div>
+<div class="bk"><h3>人员数字</h3><p>1000 多人 → 上月 973，还在交流瘦身。</p><p>产值 7 个多亿；管理偏多，工程师权力太大，老工人经常被骂。</p></div>
+<div class="bk"><h3>产线现状</h3><p>交流材料好几条线没单；电针线可移过去，但年底要控制开支，又不想移。</p><p>矛盾点：一边瘦身，一边订单做不出来。</p></div>
+</div>
+</figure>
+<p class="note">附记：吴炳杰还在计划部，难说话出名；华丽也一个样；德硕换了胡新年出来管——管好上千人的厂，真不容易。</p>
+</section>
+<section class="mod">
+<div class="mhead"><span class="mno">M-16</span><h2>饭桌闲话：感冒、孩子与车</h2></div>
+<p class="lead">生意之外，饭桌上全是生活——感冒互传、孩子成绩、暖冬和配车，一箩筐。</p>
+<figure data-visual-design="便签墙组件｜微旋转便签承载饭桌闲话" data-visual-id="notes-wall" data-visual-relation="生意之外的日常碎片，各自独立不成主线" data-visual-source="她也被我传染了…120分居然考了这么垃圾…今年暖冬，他卖不动了…特斯拉是给我们配了" data-visual-title="饭桌闲话便签墙" data-visual-type="便签墙组件｜微旋转便签承载饭桌闲话">
+<div class="wall" data-grid="">
+<div class="stick"><b>感冒互传</b>一个快好，一个还有痰和鼻血，嗓子哑成公鸭。</div>
+<div class="stick"><b>胖东来燕麦</b>开水一冲，20 多一桶吃半年；早年当减肥餐，"跟吃糠一样"。</div>
+<div class="stick"><b>暖冬生意</b>今天 30°C，凯乐石羽绒服卖不动，等着打折吧。</div>
+<div class="stick"><b>孩子成绩</b>初一数学 52 分气到吐血；那头六年级三科 283——"会抄同桌的"。</div>
+<div class="stick"><b>休息制度</b>永康普遍单休，深圳上海双休，我们是大小周。</div>
+<div class="stick"><b>车与通勤</b>公司配车：特斯拉给保姆开，腾势 D9 归外贸，大奔耗油被置换；开车去工厂一个多小时。</div>
+<div class="stick"><b>人事风声</b>张斌快有对象了；新波 82 年、说不结婚；陈海飞跟他合过伙又分了。</div>
+<div class="stick"><b>老熟人</b>徐梅芳在百文做得风生水起；耿佳慧自己做贸易，阿天给项目扶持，还有个土耳其客户：款式多、利润高、循环快。</div>
+<div class="stick"><b>俄罗斯</b>那边该下雪了，这次没去成展会，好多人打电话问。</div>
+<div class="stick"><b>工作惯性</b>有事 6 点半就出门，迟到也没人说什么——招个合适的人太难得。</div>
+</div>
+</figure>
+</section>
+<footer class="f">— 工单整理完 · 饭桌继续 —</footer>
+</div>
+<template id="share-cover"><svg height="512" viewBox="0 0 512 512" width="512" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<pattern height="14" id="ch" patternTransform="rotate(45)" patternUnits="userSpaceOnUse" width="14">
+<rect fill="none" height="14" width="14"></rect><rect fill="#e8630c" height="14" width="6"></rect>
+</pattern>
+</defs>
+<rect fill="#eef1f4" height="512" width="512"></rect>
+<rect fill="url(#ch)" height="12" opacity=".55" width="448" x="32" y="32"></rect>
+<rect fill="url(#ch)" height="12" opacity=".55" width="448" x="32" y="468"></rect>
+<g transform="rotate(-4 288 256)">
+<rect fill="#ffffff" height="232" rx="6" stroke="#1c2830" stroke-width="3" width="200" x="188" y="140"></rect>
+<line stroke="#1c2830" stroke-dasharray="6 5" x1="188" x2="388" y1="176" y2="176"></line>
+<rect fill="#b9c4cd" height="9" rx="3" width="120" x="212" y="200"></rect>
+<rect fill="#b9c4cd" height="9" rx="3" width="92" x="212" y="226"></rect>
+<rect fill="#b9c4cd" height="9" rx="3" width="106" x="212" y="252"></rect>
+<rect fill="#e8630c" height="12" rx="3" width="150" x="212" y="296"></rect>
+<line stroke="#1c2830" stroke-dasharray="6 5" x1="188" x2="388" y1="336" y2="336"></line>
+<circle cx="188" cy="212" fill="#eef1f4" r="7" stroke="#1c2830" stroke-width="2"></circle>
+<circle cx="188" cy="296" fill="#eef1f4" r="7" stroke="#1c2830" stroke-width="2"></circle>
+<circle cx="388" cy="212" fill="#eef1f4" r="7" stroke="#1c2830" stroke-width="2"></circle>
+<circle cx="388" cy="296" fill="#eef1f4" r="7" stroke="#1c2830" stroke-width="2"></circle>
+</g>
+<rect fill="#b9c4cd" height="26" width="40" x="44" y="392"></rect>
+<rect fill="#e8630c" height="50" opacity=".55" width="40" x="92" y="368"></rect>
+<rect fill="#e8630c" height="80" width="40" x="140" y="338"></rect>
+<g fill="none" stroke="#1c2830" stroke-width="3">
+<path d="M96 96 q6 -16 0 -26"></path><path d="M112 96 q6 -16 0 -26"></path>
+<rect height="46" rx="9" width="52" x="80" y="100"></rect>
+<path d="M132 110 q16 10 0 26"></path>
+</g>
+<circle cx="408" cy="414" fill="#eef1f4" r="38" stroke="#e8630c" stroke-width="4"></circle>
+<circle cx="408" cy="414" fill="none" r="47" stroke="#e8630c" stroke-dasharray="5 5" stroke-width="2"></circle>
+<polyline fill="none" points="388,434 402,420 412,428 432,402" stroke="#1c2830" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"></polyline>
+<circle cx="432" cy="402" fill="#e8630c" r="6"></circle>
+<circle cx="40" cy="40" fill="#b9c4cd" r="5"></circle><circle cx="472" cy="40" fill="#b9c4cd" r="5"></circle>
+<circle cx="40" cy="472" fill="#b9c4cd" r="5"></circle><circle cx="472" cy="472" fill="#b9c4cd" r="5"></circle>
+</svg></template>
+<script>
+(function(){
+  var tabs=document.querySelectorAll('.ptabs button');
+  var panes=document.querySelectorAll('.pane');
+  tabs.forEach(function(b){
+    b.addEventListener('click',function(){
+      tabs.forEach(function(x){x.classList.toggle('on',x===b);});
+      panes.forEach(function(p){p.classList.toggle('show',p.id===b.getAttribute('data-t'));});
+    });
+  });
+})();
+</script>
+
+</body></html>
