@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="content-status" content="substantive">
+<meta name="artifact-kind" content="report">
+<title>HearAssist（清听）版本规划与评审</title>
+<style>
+:root{
+  --font:"PingFang SC","Microsoft YaHei","Noto Sans SC",-apple-system,BlinkMacSystemFont,sans-serif;
+  --page-bg:#F4F6F5; --surface:#ffffff; --surface-2:#FAFBFA;
+  --text:#1F2A28; --text-2:#586A66; --muted:#8B9B97;
+  --accent:#17B8A6; --accent-deep:#0E7A6E; --accent-soft:rgba(23,184,166,.10);
+  --ink:#1F2A28; --border:#DDE5E2; --border-strong:#C6D2CE;
+  --ok:#177A4C; --ok-soft:rgba(23,122,76,.11);
+  --bad:#B3372F; --bad-soft:rgba(179,55,47,.09);
+  --warn:#8F6400; --warn-soft:rgba(143,100,0,.11);
+  --radius:14px;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --page-bg:#0F1514; --surface:#17201E; --surface-2:#1D2725;
+    --text:#E6EFEC; --text-2:#A7B8B3; --muted:#6E807B;
+    --accent:#35D0BE; --accent-deep:#7BE3D6; --accent-soft:rgba(53,208,190,.13);
+    --ink:#E6EFEC; --border:#28332F; --border-strong:#3A4742;
+    --ok:#5ACB95; --ok-soft:rgba(90,203,149,.14);
+    --bad:#EF8378; --bad-soft:rgba(239,131,120,.13);
+    --warn:#E0AE56; --warn-soft:rgba(224,174,86,.13);
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+html,body{margin:0;background-color:var(--page-bg)}
+body{font-family:var(--font);color:var(--text);line-height:1.78;font-size:15px;-webkit-font-smoothing:antialiased}
+.wrap{max-width:900px;margin:0 auto;padding:26px 18px 72px}
+.topbar{height:5px;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-soft));margin-bottom:24px}
+.tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.14em;color:var(--accent-deep);border:1px solid var(--accent);border-radius:999px;padding:3px 12px}
+h1{font-size:clamp(24px,5vw,32px);margin:12px 0 6px;letter-spacing:.01em;line-height:1.3}
+.subtitle{color:var(--text-2);font-size:13.5px;margin:0 0 12px}
+.lede{font-size:14.6px;color:var(--text);margin:0 0 6px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.chip{display:inline-block;font-size:11.6px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap;background:var(--surface-2);border:1px solid var(--border);color:var(--text-2)}
+.chip b{color:var(--text);font-weight:800;margin-right:4px}
+.chip.ok{color:var(--ok);background:var(--ok-soft);border-color:transparent}
+.chip.bad{color:var(--bad);background:var(--bad-soft);border-color:transparent}
+.chip.warn{color:var(--warn);background:var(--warn-soft);border-color:transparent}
+.chip.acc{color:#fff;background:var(--accent);border-color:transparent}
+.chip.line{background:transparent}
+
+nav.toc{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;margin:22px 0 4px;padding:10px 2px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);scrollbar-width:thin}
+nav.toc a{flex:0 0 auto;font-size:12.5px;font-weight:700;color:var(--text-2);text-decoration:none;padding:5px 10px;border-radius:999px;border:1px solid transparent}
+nav.toc a:hover{color:var(--accent-deep);border-color:var(--border);background:var(--surface)}
+
+.part{margin-top:46px}
+.part-head{display:flex;align-items:baseline;gap:12px;padding-bottom:10px;border-bottom:2px solid var(--border)}
+.part-kicker{font-size:11.5px;font-weight:800;letter-spacing:.2em;color:var(--accent-deep);white-space:nowrap}
+.part-head h2{margin:0;font-size:20.5px;font-weight:700;line-height:1.4}
+.part-intro{font-size:13.6px;color:var(--text-2);margin:10px 2px 0}
+.mod{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px 22px;margin-top:16px}
+.mod-h{display:flex;align-items:baseline;gap:10px;margin:0 0 8px;flex-wrap:wrap}
+.mod-h .idx{font-size:12px;font-weight:800;color:var(--accent-deep);letter-spacing:.05em}
+.mod-h h3{margin:0;font-size:17px;font-weight:700;line-height:1.5}
+.mod p{margin:8px 0;font-size:14.2px}
+h4{font-size:14.4px;margin:16px 0 6px}
+.sub{color:var(--text-2);font-size:13.4px}
+b.kw{color:var(--accent-deep)}
+code,.src{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.4px;background:var(--surface-2);border:1px solid var(--border);border-radius:5px;padding:1px 5px;color:var(--text-2);white-space:nowrap}
+.src{background:transparent;border-style:dashed}
+figure{margin:14px 0 4px}
+.figbox{background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:16px;overflow-x:auto}
+.figbox>svg{width:100%;height:auto;min-width:520px;display:block;margin:0 auto}
+figcaption{font-size:12.4px;color:var(--muted);margin-top:9px;line-height:1.65}
+figcaption b{color:var(--text-2)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.4px;color:var(--text-2);margin:10px 0 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+
+.tbl{width:100%;border-collapse:collapse;font-size:13.4px}
+.tbl th{text-align:left;font-size:12px;color:var(--text-2);font-weight:700;border-bottom:1px solid var(--border-strong);padding:8px 10px;white-space:nowrap}
+.tbl td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td:first-child{font-weight:600}
+.scroll-x{overflow-x:auto;-webkit-overflow-scrolling:touch}
+
+.decision{margin-top:14px;padding:11px 14px;border:1px solid var(--border-strong);border-left:3px solid var(--accent);border-radius:10px;background:var(--surface);font-size:13.4px}
+.insight{margin-top:14px;padding:11px 15px;background:var(--accent-soft);border-left:3px solid var(--accent);border-radius:0 10px 10px 0;font-size:13.4px;color:var(--text-2)}
+.insight b{color:var(--text)}
+.warnbox{margin-top:14px;padding:11px 14px;border:1px dashed var(--warn);border-radius:10px;background:var(--warn-soft);font-size:13.2px}
+.warnbox b{color:var(--text)}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:680px){.grid2,.grid3{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:13px 15px}
+.card h5{margin:0 0 6px;font-size:13.6px;font-weight:800;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.card p{margin:0;font-size:12.9px;color:var(--text-2);line-height:1.7}
+.card ul{list-style:none;margin:6px 0 0;padding:0}
+.card li{position:relative;padding:3px 0 3px 15px;font-size:12.8px;color:var(--text-2);line-height:1.6}
+.card li::before{content:"";position:absolute;left:0;top:.72em;width:6px;height:6px;border-radius:50%;background:var(--muted)}
+.card li.ok-li::before{background:var(--ok)}
+.card li.warn-li::before{background:var(--warn)}
+.card li.bad-li::before{background:var(--bad)}
+
+.badge{font-size:10.8px;font-weight:800;letter-spacing:.06em;padding:1px 7px;border-radius:999px;white-space:nowrap}
+.badge.fact{color:var(--ok);background:var(--ok-soft)}
+.badge.inf{color:var(--warn);background:var(--warn-soft)}
+.badge.tbd{color:var(--text-2);background:var(--surface-2);border:1px solid var(--border)}
+
+ul.feat{list-style:none;margin:10px 0 4px;padding:0}
+ul.feat li{position:relative;padding:5px 0 5px 18px;font-size:14px}
+ul.feat li::before{content:"";position:absolute;left:2px;top:.9em;width:6px;height:6px;border-radius:2px;background:var(--accent)}
+
+.gate{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+@media(max-width:680px){.gate{grid-template-columns:1fr 1fr}}
+.gcard{border:1px solid var(--border);border-radius:10px;padding:11px 12px;background:var(--surface)}
+.gcard .gno{font-size:11px;font-weight:800;color:var(--accent-deep);letter-spacing:.12em}
+.gcard b{display:block;font-size:13.4px;margin:2px 0 4px}
+.gcard p{margin:0;font-size:12.4px;color:var(--text-2);line-height:1.6}
+
+.actions{list-style:none;margin:6px 0 0;padding:0}
+.actions li{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;padding:12px 2px;border-bottom:1px dashed var(--border);flex-wrap:wrap}
+.actions li:last-child{border-bottom:0}
+.act{flex:1 1 320px;min-width:0;font-size:14px}
+.act b{color:var(--accent-deep);margin-right:6px}
+.meta{display:flex;gap:6px;flex-wrap:wrap}
+.who{display:inline-block;font-size:11.4px;font-weight:700;color:var(--accent-deep);background:var(--accent-soft);border-radius:999px;padding:2px 10px;white-space:nowrap}
+.who.gray{color:var(--text-2);background:var(--surface-2);border:1px solid var(--border)}
+
+footer{margin-top:42px;padding-top:16px;border-top:1px solid var(--border);font-size:12.4px;color:var(--muted);line-height:1.8}
+footer b{color:var(--text-2)}
+@media (max-width:600px){
+  body{font-size:14.5px;line-height:1.72}
+  .wrap{padding:20px 16px 60px}
+  .mod{padding:16px}
+  h1{font-size:26px}
+  h2{font-size:19px}
+  h3{font-size:16px}
+  .figbox>svg{min-width:460px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="topbar"></div>
+
+<span class="tag">版本规划 · 评审稿 v2</span>
+<h1>HearAssist（清听）版本规划与评审</h1>
+<p class="subtitle">v2 · 以「能不能跟国外客户开完一场会」重排 ｜ V0.4.x 收口 → V0.5 会中闭环 → V0.6 长会与嘈杂 → V1.0 出国可交付 ｜ 2026-12-26 ｜ 产品原型</p>
+<p class="lede">本文是 v2：把场景钉在第一位——<b class="kw">泡哥这类听力不好的商务人士，在手机上跟国外客户开一场会</b>。它首先是会中沟通辅助，不是会后纪要工具。因此下文先核对"现有离线栈离这个目的还差什么"，再按"能不能真的开完一场会"重排 V0.4.x→V1.0。方法层面对照 CVPro 三份复核材料的取证格式，内容全部回仓库核对；本文<b class="kw">不改仓库、不提交、不联网、不加云端</b>。</p>
+<div class="warnbox" style="margin-top:14px"><b>v2 相对 v1 的三处变化：</b>① 新增 <b>PART 2 真实使用场景（会前/会中/会后）</b>；② 四个版本单元按<b>会中阻断点</b>重排（英语/翻译/拾音升，会后导出/对比条降）；③ 待拍板从 4 项扩到 <b>7 项</b>，新增均为契约级问题。</div>
+
+<div class="chips">
+  <span class="chip"><b>基线</b>versionCode 11 · 0.4.0-phase4</span>
+  <span class="chip"><b>源码</b>47 个 .kt · 23 个测试文件 · 131 个 @Test</span>
+  <span class="chip"><b>依据</b>3 份 CVPro 文档 + 仓库源码/契约/基线</span>
+  <span class="chip acc">场景 · 会中沟通优先</span>
+  <span class="chip acc">结论 · 4 个版本单元</span>
+</div>
+
+<div class="legend">
+  <span><i style="background:var(--ok)"></i><b class="badge fact">事实</b> 有文件与行号可指</span>
+  <span><i style="background:var(--warn)"></i><b class="badge inf">推断</b> 由代码逻辑或缺失证据得出</span>
+  <span><i style="background:var(--border-strong)"></i><b class="badge tbd">待验证</b> 需真机或构建复验</span>
+  <span><i style="background:var(--accent)"></i>文中所有图形均为定制 SVG <b>示意图</b>，非实拍、非数据图表</span>
+</div>
+
+<nav class="toc">
+  <a href="#p1">结论</a>
+  <a href="#scene">真实场景</a>
+  <a href="#p2">现状核对</a>
+  <a href="#p3">借与不借</a>
+  <a href="#p4">四个版本</a>
+  <a href="#p5">四套工具</a>
+  <a href="#p6">证据基建</a>
+  <a href="#p7">边界</a>
+  <a href="#p8">行动项</a>
+</nav>
+
+<!-- ================= PART 1 ================= -->
+<section class="part" id="p1">
+  <div class="part-head"><span class="part-kicker">PART 1</span><h2>先给结论</h2></div>
+  <p class="part-intro">一句话：HearAssist 的过程纪律已经够严，缺的是把纪律变成「版本出口的格式」。</p>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">1.1</span><h3>三条主张</h3></div>
+    <ul class="feat">
+      <li><b>仓库没有显式版本规划文档。</b>现有"规划"分散在三处隐线：<code>HANDOFF.md:693–701</code> §6.4 推进顺序、<code>HANDOFF.md:716–762</code> 板块七永久锚点、以及每棒的《Phase 5-X 修改计划》。三者都在讲"下一步做什么"，没有讲"这一版的门槛是什么"。</li>
+      <li><b>CVPro 值得借的不是安全工程，是判断口径。</b>证据分级、负向验收、"已完成/未完成"分账、单一事实源、依赖与发布物账本、编号化台账——这些正是"能不能叫交付"的判据；CORS、XSS、自建内核等内容对纯离线 Android App 基本不适用。</li>
+      <li><b>最高优先级是收口，不是加功能。</b>当前源码已跑在文档前面：<code>app/libs/</code> 为空导致构建不可复现，README 仍写旧版本号，Room 已到 version 3 而交接文档写 version 2。先把"当前状态"钉住，再谈 V0.5。</li>
+      <li><b>但收口之后，第一优先不是"体验细节"，是"会中能不能用"。</b>现状是：英语能出字幕但<b>没有翻译</b>，单麦远场<b>没有降噪进 ASR</b>，双方话音<b>不做角色区分</b>，蓝牙耳机麦克风被显式排除。这四条决定了"国外客户会"能不能开，而不是纪要好不好看。</li>
+    </ul>
+    <div class="insight"><b>建议的落点：</b>把 Phase 1–5 归并为 <b class="kw">V0.4.x 收口 / V0.5 体验闭环 / V0.6 长时稳定 / V1.0 可交付</b> 四个单元，每个单元只回答三个问题：能不能开始（准入）、算不算完成（出口）、不许说什么（不允许宣称）。</div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">1.2</span><h3>版本阶梯总览</h3></div>
+    <figure data-visual-id="version-ladder" data-visual-title="四个版本单元与出口闸门" data-visual-type="规划示意图" data-visual-relation="每上一阶都要过一次闸门；闸门未过不进下一版" data-visual-source="综合 HANDOFF §6.4、板块七与三份修改计划整理">
+      <div class="figbox">
+        <svg viewBox="0 0 840 330" role="img" aria-label="四个版本单元的阶梯示意，每阶之间设出口闸门">
+          <defs>
+            <marker id="arw" markerWidth="10" markerHeight="10" refX="7" refY="3.5" orient="auto">
+              <path d="M0,0 L7,3.5 L0,7 Z" fill="var(--muted)"></path>
+            </marker>
+          </defs>
+          <text x="36" y="26" font-size="11.8" fill="var(--muted)">起点：Phase 1–5 已发生（真机取证 + 契约 / 基线）</text>
+          <line x1="40" y1="286" x2="800" y2="286" stroke="var(--border-strong)" stroke-width="1.5"></line>
+
+          <rect x="56" y="216" width="168" height="70" rx="12" fill="var(--accent-soft)" stroke="var(--accent)"></rect>
+          <text x="72" y="242" font-size="15" font-weight="700" fill="var(--text)">V0.4.x 收口</text>
+          <text x="72" y="262" font-size="11.5" fill="var(--text-2)">构建可复现 · 文档收敛</text>
+          <text x="72" y="277" font-size="11.5" fill="var(--text-2)">台账建档</text>
+
+          <rect x="256" y="168" width="168" height="118" rx="12" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+          <text x="272" y="194" font-size="15" font-weight="700" fill="var(--text)">V0.5 体验闭环</text>
+          <text x="272" y="214" font-size="11.5" fill="var(--text-2)">英文字幕 · 双语/翻译</text>
+          <text x="272" y="229" font-size="11.5" fill="var(--text-2)">拾音角色 · 可读性</text>
+          <text x="272" y="252" font-size="11.5" fill="var(--accent-deep)">封板文件先提案</text>
+
+          <rect x="456" y="118" width="168" height="168" rx="12" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+          <text x="472" y="144" font-size="15" font-weight="700" fill="var(--text)">V0.6 长时稳定</text>
+          <text x="472" y="164" font-size="11.5" fill="var(--text-2)">60 分钟长会 · 嘈杂</text>
+          <text x="472" y="179" font-size="11.5" fill="var(--text-2)">电量与热 · 会后导出</text>
+          <text x="472" y="194" font-size="11.5" fill="var(--text-2)">串音与冷启动残留</text>
+
+          <rect x="656" y="64" width="168" height="222" rx="12" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+          <text x="672" y="90" font-size="15" font-weight="700" fill="var(--text)">V1.0 可交付</text>
+          <text x="672" y="110" font-size="11.5" fill="var(--text-2)">多语模型 · 翻译落地</text>
+          <text x="672" y="125" font-size="11.5" fill="var(--text-2)">模型包与许可 · 签名</text>
+          <text x="672" y="140" font-size="11.5" fill="var(--text-2)">安装/升级/回滚 SOP</text>
+          <text x="672" y="155" font-size="11.5" fill="var(--text-2)">二机部署 · 离线证明</text>
+          <text x="672" y="178" font-size="11.5" fill="var(--accent-deep)">第二台设备一次装成</text>
+
+          <g stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="4 3">
+            <line x1="230" y1="236" x2="230" y2="286"></line>
+            <line x1="430" y1="186" x2="430" y2="286"></line>
+            <line x1="630" y1="136" x2="630" y2="286"></line>
+          </g>
+          <g font-size="10.8" fill="var(--bad)" text-anchor="middle">
+            <text x="230" y="307">闸门 A</text>
+            <text x="430" y="307">闸门 B</text>
+            <text x="630" y="307">闸门 C</text>
+          </g>
+          <g stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arw)" fill="none">
+            <path d="M224 250 L250 250"></path>
+            <path d="M424 200 L450 200"></path>
+            <path d="M624 150 L650 150"></path>
+          </g>
+        </svg>
+      </div>
+      <figcaption><b>示意图。</b>阶梯高度不代表工期，只表示"越往上，出口要求越硬"。三道虚线闸门对应后文三套门禁：依赖账本与可复现构建（A）、契约/依赖零变化的提案制（B）、签名与二机验证（C）。</figcaption>
+    </figure>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">1.3</span><h3>关键事实核对表</h3></div>
+    <div class="figbox scroll-x" style="padding:0;background:transparent;border:0">
+      <table class="tbl">
+        <thead><tr><th style="width:34%">事实</th><th>证据（文件:行号）</th><th style="width:14%">标注</th></tr></thead>
+        <tbody>
+          <tr><td>版本基线 <code>versionCode 11 / 0.4.0-phase4</code></td><td><span class="src">app/build.gradle.kts:17–18</span></td><td><span class="badge fact">事实</span></td></tr>
+          <tr><td>sherpa-onnx AAR 不在仓库，<code>app/libs/</code> 为空</td><td><span class="src">app/build.gradle.kts:53</span> + 目录列举</td><td><span class="badge fact">事实</span></td></tr>
+          <tr><td>Manifest 无 <code>INTERNET</code> 权限</td><td><span class="src">AndroidManifest.xml:5–23</span></td><td><span class="badge fact">事实</span></td></tr>
+          <tr><td>README 头部仍写 <code>0.3.0-phase3</code></td><td><span class="src">README.md:3</span>，与 <span class="src">build.gradle.kts:18</span> 冲突</td><td><span class="badge fact">事实</span></td></tr>
+          <tr><td>Room 已到 <code>version = 3</code>，<code>MIGRATION_2_3</code> 新增 4 列</td><td><span class="src">AppDatabase.kt:24,53–59</span></td><td><span class="badge fact">事实</span></td></tr>
+          <tr><td>交接文档仍写 Room <code>version = 2</code>、28 项单测</td><td><span class="src">HANDOFF.md:45–57</span></td><td><span class="badge fact">事实（已滞后）</span></td></tr>
+          <tr><td>真实语料导出测试写死本机路径</td><td><span class="src">RealMeetingExportTest.kt:27</span> <code>File("P:/_zz_v03")</code></td><td><span class="badge fact">事实</span></td></tr>
+          <tr><td><code>summaryOverride</code> 有读无写</td><td>读 <span class="src">SessionDetailScreen.kt:111</span>；写 <span class="src">Daos.kt:48</span> 无调用方</td><td><span class="badge fact">事实</span></td></tr>
+          <tr><td>纪要 HTML 渲染已关 JS、已做转义</td><td><span class="src">SessionDetailScreen.kt:268–275</span>；<span class="src">ReportComposer.kt:263</span></td><td><span class="badge fact">事实</span></td></tr>
+          <tr><td>当前沙箱无 Android SDK（<code>ANDROID_HOME</code> 为空）</td><td>环境探测 → 构建必失败</td><td><span class="badge inf">推断</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="warnbox"><b>本版最重要的纠正：</b>上一版建议沿用交接文档写"Room 保持 version=2、零 migration"，但当前源码已是 <b>version = 3</b> 且带 <code>MIGRATION_2_3</code>（新增 <code>primaryDomain / previewLine / styleIdx / filtered</code>）。这既说明文档滞后，也说明"Room 冻结在 v2"这条边界<b>已经被越过一次</b>，需要蓝军追认或回退——已列入待拍板第 4 项。</div>
+  </div>
+</section>
+
+
+<!-- ================= PART 2 ================= -->
+<section class="part" id="scene">
+  <div class="part-head"><span class="part-kicker">PART 2</span><h2>真实使用场景：会前 / 会中 / 会后</h2></div>
+  <p class="part-intro">先把场景钉死：泡哥这类听障商务人士，在手机上跟国外客户开一场会。它是<b>会中沟通辅助</b>，纪要只是留痕。以下所有判定都回到同一个问题——<b class="kw">今天能不能真的开完这一场会</b>。</p>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">2.1</span><h3>三个阶段：用户实际在做什么</h3></div>
+    <figure data-visual-id="meeting-timeline" data-visual-title="会前/会中/会后三阶段与当前缺口" data-visual-type="流程示意图" data-visual-relation="会前靠手工准备、会中四条链有断点、会后能出纪要但导出未完成" data-visual-source="PermissionHelper、README 注入 SOP、MicrophoneCaptureService、HANDOFF §6.3">
+      <div class="figbox">
+        <svg viewBox="0 0 840 250" role="img" aria-label="会前、会中、会后三阶段的用户动作与缺口示意">
+          <line x1="60" y1="118" x2="780" y2="118" stroke="var(--border-strong)" stroke-width="2"></line>
+          <g>
+            <circle cx="120" cy="118" r="7" fill="var(--accent)"></circle>
+            <text x="120" y="98" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)">会前</text>
+            <text x="120" y="146" text-anchor="middle" font-size="10.8" fill="var(--text-2)">戴耳机 · 开悬浮窗</text>
+            <text x="120" y="162" text-anchor="middle" font-size="10.8" fill="var(--text-2)">放手机 · 确认权限</text>
+            <text x="120" y="182" text-anchor="middle" font-size="10.5" fill="var(--bad)">缺：语言确认 / 麦检</text>
+          </g>
+          <g>
+            <circle cx="420" cy="118" r="7" fill="var(--accent)"></circle>
+            <text x="420" y="98" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)">会中（核心 60 分钟）</text>
+            <text x="420" y="146" text-anchor="middle" font-size="10.8" fill="var(--text-2)">对方说 → 我看字幕</text>
+            <text x="420" y="162" text-anchor="middle" font-size="10.8" fill="var(--text-2)">我说 → 客户听</text>
+            <text x="420" y="182" text-anchor="middle" font-size="10.5" fill="var(--bad)">缺：翻译 / 角色 / 降噪 / 扩音</text>
+          </g>
+          <g>
+            <circle cx="700" cy="118" r="7" fill="var(--accent)"></circle>
+            <text x="700" y="98" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)">会后</text>
+            <text x="700" y="146" text-anchor="middle" font-size="10.8" fill="var(--text-2)">看纪要 · 改错字</text>
+            <text x="700" y="162" text-anchor="middle" font-size="10.8" fill="var(--text-2)">导出 · 存档</text>
+            <text x="700" y="182" text-anchor="middle" font-size="10.5" fill="var(--warn)">缺：HTML 导出 / 英文纪要</text>
+          </g>
+          <text x="60" y="224" font-size="11.4" fill="var(--muted)">价值权重：会中 &gt; 会前 &gt; 会后。v1 把会后项排在 V0.5，v2 按其会中价值下调。</text>
+        </svg>
+      </div>
+      <figcaption><b>示意图。</b>三段的"缺"来自第二节逐项核对，不是主观评价：会前缺语言确认与麦克风自检入口，会中缺四条能力，会后缺导出与英文纪要。</figcaption>
+    </figure>
+
+    <div class="grid3">
+      <div class="card"><h5>会前 5 分钟</h5><p>戴耳机 → 授权悬浮窗（<span class="src">PermissionHelper</span>）→ 放手机 → 确认音量子幕。换机或重装时，模型需 PC + adb 注入（<span class="src">README.md:12–18</span>）。</p></div>
+      <div class="card"><h5>会中 60 分钟</h5><p>盯字幕抓关键信息；自己说话时希望客户听清；嘈杂时希望字幕别塌。当前只有"看字幕"这一条链是通的。</p></div>
+      <div class="card"><h5>会后 15 分钟</h5><p>看结构化纪要、改错字、留档。纪要规则引擎以中文行业词为主；HTML 导出仍在 §6.3 待办（<span class="src">HANDOFF.md:687–691</span>）。</p></div>
+    </div>
+    <div class="decision"><b>一句话判定：</b>今天能开"<b>安静、近距离、中英混说、只需自己看字幕</b>"的会；开不了"<b>嘈杂、远距、需要翻译或双向沟通</b>"的会。这个判定直接决定下面版本的排序。</div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">2.2</span><h3>会中四条链：哪条通、哪条断</h3></div>
+    <figure data-visual-id="four-chains" data-visual-title="会中四条沟通链与断点" data-visual-type="链路示意图" data-visual-relation="对方说→字幕通；我说→客户听不通；角色区分与远场拾音不通" data-visual-source="MicrophoneCaptureService:160–169,233–237；CaptionEngine:62,216；全仓无翻译/说话人实现">
+      <div class="figbox">
+        <svg viewBox="0 0 840 270" role="img" aria-label="会中四条沟通链：字幕、回话、拾音、耳机路由">
+          <defs>
+            <marker id="arw7" markerWidth="10" markerHeight="10" refX="7" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 Z" fill="var(--accent)"></path></marker>
+            <marker id="arwX" markerWidth="10" markerHeight="10" refX="7" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 Z" fill="var(--bad)"></path></marker>
+          </defs>
+          <text x="30" y="34" font-size="11.5" font-weight="700" fill="var(--text-2)">① 对方说 → 我看</text>
+          <rect x="30" y="46" width="120" height="46" rx="8" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+          <text x="46" y="74" font-size="11.5" fill="var(--text)">客户说话</text>
+          <line x1="154" y1="69" x2="196" y2="69" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#arw7)"></line>
+          <rect x="202" y="46" width="140" height="46" rx="8" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+          <text x="218" y="66" font-size="11.2" fill="var(--text)">内置麦 + ASR</text>
+          <text x="218" y="82" font-size="10.4" fill="var(--warn)">远场 / 无降噪</text>
+          <line x1="346" y1="69" x2="388" y2="69" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#arw7)"></line>
+          <rect x="394" y="46" width="150" height="46" rx="8" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+          <text x="410" y="66" font-size="11.2" fill="var(--text)">字幕（中/英）</text>
+          <text x="410" y="82" font-size="10.4" fill="var(--text-2)">30sp · 6 行</text>
+          <line x1="548" y1="69" x2="590" y2="69" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#arw7)"></line>
+          <rect x="596" y="46" width="112" height="46" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"></rect>
+          <text x="612" y="74" font-size="11.5" fill="var(--text)">我看</text>
+          <text x="716" y="74" font-size="10.6" fill="var(--bad)">无译文</text>
+
+          <text x="30" y="132" font-size="11.5" font-weight="700" fill="var(--text-2)">② 我说 → 客户听</text>
+          <rect x="30" y="144" width="120" height="46" rx="8" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+          <text x="46" y="172" font-size="11.5" fill="var(--text)">我说话</text>
+          <line x1="154" y1="167" x2="196" y2="167" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arwX)"></line>
+          <rect x="202" y="144" width="140" height="46" rx="8" fill="var(--bad-soft)" stroke="var(--bad)" stroke-dasharray="5 4"></rect>
+          <text x="218" y="164" font-size="11.2" fill="var(--bad)">无扩音 / 对讲</text>
+          <text x="218" y="180" font-size="10.4" fill="var(--text-2)">只能靠空气传播</text>
+          <line x1="346" y1="167" x2="388" y2="167" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="3 3"></line>
+          <rect x="394" y="144" width="150" height="46" rx="8" fill="var(--surface-2)" stroke="var(--border)"></rect>
+          <text x="410" y="172" font-size="11.2" fill="var(--text-2)">客户直接听</text>
+          <text x="560" y="172" font-size="10.6" fill="var(--bad)">嘈杂时听不清</text>
+
+          <text x="30" y="222" font-size="11.5" font-weight="700" fill="var(--text-2)">③ 双人拾音 / 角色</text>
+          <text x="30" y="244" font-size="10.8" fill="var(--text-2)">单麦同时收双方 → 同一字幕流；全仓无 speaker / diarization 实现</text>
+          <text x="30" y="260" font-size="10.8" fill="var(--bad)">结果：分不清"谁在说"，我自己的话也占字幕行</text>
+
+          <text x="560" y="222" font-size="11.5" font-weight="700" fill="var(--text-2)">④ 耳机路由</text>
+          <text x="560" y="244" font-size="10.8" fill="var(--text-2)">播放走蓝牙，四态巡检</text>
+          <text x="560" y="260" font-size="10.8" fill="var(--warn)">采集绑定内置麦，耳机麦不参与</text>
+        </svg>
+      </div>
+      <figcaption><b>示意图。</b>红虚线=当前不通；黄字=可用但会劣化。注意③④是"结构性限制"而非 bug：采集显式绑定内置麦是为了阻断 SCO 上行底噪（<span class="src">MicrophoneCaptureService.kt:160–169</span>），代价是耳机麦克风不参与拾音。</figcaption>
+    </figure>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">2.3</span><h3>逐项核对：语言、翻译、延迟、可读性、拾音、路由、长会</h3></div>
+    <div class="figbox scroll-x" style="padding:0;background:transparent;border:0">
+      <table class="tbl">
+        <thead><tr><th style="width:20%">维度</th><th style="width:40%">现状（证据）</th><th>对"开完一场会"的影响</th></tr></thead>
+        <tbody>
+          <tr><td><b>ASR 语言</b></td><td>模型固定为 <b>中英双语</b> streaming zipformer（<span class="src">README.md:24</span>）；英语出字已真机验证（<span class="src">README.md:118</span>，取证 <code>screen_ch3_english_upper.png</code>）</td><td>英语<b>能转写</b>；日/德/西等<b>无模型</b>，换语言必须换模型，不是改配置</td></tr>
+          <tr><td><b>翻译 / 双语</b></td><td>全仓<b>无任何翻译链路</b>（grep 翻译/translate 仅命中注释与 SVG transform）；标点模型同为 zh-en（<span class="src">README.md:22</span>）</td><td><b>硬缺口</b>：客户说英语、泡哥英语弱时，英文字幕等于没帮上；需要中文字幕就必须做翻译</td></tr>
+          <tr><td><b>出字节奏</b></td><td>ASR chunk = 0.16 s（<span class="src">CaptionEngine.kt:62</span>），partial 随 chunk 刷新；<b>final 需尾部静音 1.2 s</b>（<span class="src">CaptionEngine.kt:216</span>）</td><td>会中扫读主要看 partial，可用；但"一句话定型"约慢 1.2 s，快速对话会持续滚动</td></tr>
+          <tr><td><b>端到端延迟</b></td><td>无打点：延迟统计只覆盖<b>环回音频</b>（LoopbackBus），字幕链路没有采集→显示的时间戳</td><td><span class="badge inf">推断</span> 端到端 ≈ 采集帧 5.3 ms + chunk 160 ms + 推理 + 刷新，未实测；无法回答"够不够快"</td></tr>
+          <tr><td><b>字号 / 对比</b></td><td>悬浮窗 <b>30sp</b> 白字、黑底 70% 不透明（<span class="src">CaptionOverlay.kt:41–45</span>）；底部居中、不可触摸穿透</td><td>代码注释称 1 m+ 可读；桌面对坐 2 m 偏小<span class="badge inf">推断</span>；无字号档位，老花与近视不能各自适配</td></tr>
+          <tr><td><b>行稳定性</b></td><td>高度锁死 6 行（<span class="src">CaptionOverlay.kt:49,63</span>）防整块跳动；但注释写"固定 4 行"、代码是 6 行（<span class="src">CaptionOverlay.kt:46–49</span>）</td><td>结构稳定；<span class="badge inf">推断</span> partial 持续变长仍会让文本在行内重排，长句会"顶着读"</td></tr>
+          <tr><td><b>双人拾音</b></td><td>单麦；<b>显式绑定内置麦、阻断 SCO</b>（<span class="src">MicrophoneCaptureService.kt:160–169</span>）；全仓无 speaker / diarization</td><td>手机必须放在两人之间且靠近客户；分不清谁在说，己方话音也进字幕占行</td></tr>
+          <tr><td><b>嘈杂环境</b></td><td>ASR <b>吃原始 PCM、在 DSP 之前</b>（<span class="src">MicrophoneCaptureService.kt:233–237</span>）；DSP 只作用于耳返</td><td>展会/餐厅的降噪对字幕<b>不生效</b>；这是"安静办公室专用"的结构原因</td></tr>
+          <tr><td><b>耳返路由</b></td><td>播放侧四态巡检用复数 <code>routedDevices</code>（<span class="src">AudioPlaybackService.kt:596</span>）；CAPTION_ONLY 时耳返静音</td><td>路由可靠；但"静音耳返"意味着客户的声音不进口袋，只靠字幕</td></tr>
+          <tr><td><b>长会 / 电量</b></td><td>双前台服务常驻；全仓无 <code>WakeLock</code>；无电量/热实测数据</td><td><span class="badge tbd">待验证</span> 60 分钟连续 ASR + 蓝牙输出能否撑住，目前无证据</td></tr>
+          <tr><td><b>会后纪要</b></td><td>规则引擎以中文行业词为主（<code>IndustryLexicon</code>）；<code>summaryOverride</code> 写链路无调用方；HTML 导出未完成（<span class="src">HANDOFF.md:687–691</span>）</td><td>中文会可用；英文会的纪要质量与语言未验证；导出仍缺</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="warnbox"><b>必须直说：</b>现有离线栈<b>支持英语转写，但不支持翻译</b>；也<b>不支持说话人区分、不支持蓝牙麦拾音、不支持远场降噪进 ASR</b>。这四项都不是"调参能好"，需要产品或契约级决策。</div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">2.4</span><h3>能不能开完：条件矩阵</h3></div>
+    <div class="figbox scroll-x" style="padding:0;background:transparent;border:0">
+      <table class="tbl">
+        <thead><tr><th style="width:34%">会议条件</th><th style="width:14%">支持度</th><th>依据</th></tr></thead>
+        <tbody>
+          <tr><td>安静办公室 · 双方距手机 ≤1 m · 中文</td><td><span class="chip ok">可开</span></td><td>Phase 3 真机字幕闭环（<span class="src">README.md:118</span>）</td></tr>
+          <tr><td>同上 · 英文对话</td><td><span class="chip warn">半开</span></td><td>英文字幕可出；<b>无译文</b>，纪要仍为中文规则</td></tr>
+          <tr><td>对方距手机 2 m 以上</td><td><span class="chip warn">易塌</span></td><td>单麦远场，无阵列/波束；<span class="badge inf">推断</span> 识别率显著下降</td></tr>
+          <tr><td>展会 / 餐厅 / 车间</td><td><span class="chip bad">开不了</span></td><td>ASR 不经 DSP 降噪（<span class="src">MicrophoneCaptureService.kt:233–237</span>）</td></tr>
+          <tr><td>需要把英语实时译成中文</td><td><span class="chip bad">开不了</span></td><td>全仓无翻译实现</td></tr>
+          <tr><td>需要客户清楚听到我说</td><td><span class="chip bad">开不了</span></td><td>无扩音/对讲通道，只靠空气传播</td></tr>
+          <tr><td>需要区分"客户说 / 我说"</td><td><span class="chip bad">开不了</span></td><td>无 speaker / diarization，单一字幕流</td></tr>
+          <tr><td>连续 60 分钟长会</td><td><span class="chip warn">未验证</span></td><td>无长时与电量证据</td></tr>
+          <tr><td>到国外现场临时部署</td><td><span class="chip warn">有门槛</span></td><td>模型需 adb 注入（<span class="src">README.md:12–18</span>）</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="insight"><b>结论：</b>9 个条件里 <b>1 个"可开"、4 个"半开/未验证"、4 个"开不了"</b>。所以 v2 把资源从"会后体验"移到"会中四链"，而不是继续打磨纪要样式。</div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">2.5</span><h3>离线可行选项（不改红线的前提下）</h3></div>
+    <p class="sub">原则：不联网、不加云端；模型可以换、可以加，但都要过体积、延迟、许可与交付方式四道关。</p>
+    <div class="figbox scroll-x" style="padding:0;background:transparent;border:0">
+      <table class="tbl">
+        <thead><tr><th style="width:18%">选项</th><th style="width:26%">做法</th><th style="width:24%">代价</th><th>边界影响</th></tr></thead>
+        <tbody>
+          <tr><td><b>A 多语 ASR</b></td><td>换用/并存多语 zipformer、paraformer 等离线模型</td><td>模型体积与内存上升；注入 SOP 与版本锁要重做</td><td>不触网络红线；触"模型不进 APK"与交付包白名单</td></tr>
+          <tr><td><b>B 端侧 NMT</b></td><td>本地翻译模型，英→中逐句或整段翻译</td><td>100–500 MB 级模型；句级延迟增加；许可需核</td><td><b>需明确"本地模型不算云端"</b>；触交付包与体积上限</td></tr>
+          <tr><td><b>C 双语字幕</b></td><td>原文 + 译文两行同屏，或上下交替</td><td>6 行容量要重算；30sp 双行会挤占视线</td><td>触字幕数据结构（当前仅 <code>displayText</code>）</td></tr>
+          <tr><td><b>D 关键词提示</b></td><td>英文原文 + 中文行业词提示（词典映射，非成句翻译）</td><td>只能提示关键名词，不能读整句</td><td>零模型成本，可先落地验证需求真伪</td></tr>
+          <tr><td><b>E 双端拾音</b></td><td>客户手机/领夹麦作为第二采集端</td><td>需本地互联（蓝牙 / Wi-Fi Direct）与配对流程</td><td><b>需解释"零网络"是否允许本地 P2P</b></td></tr>
+          <tr><td><b>F 手动角色</b></td><td>"我说 / 对方说"一键切换，配合能量门</td><td>多一次点击；不解决自动区分</td><td>零模型、零契约变更，是性价比最高的一步</td></tr>
+          <tr><td><b>G 会后补译</b></td><td>导出后在本地批量翻译</td><td>不解决会中理解</td><td>可作为 B 未拍板前的过渡</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="decision"><b>推荐组合：</b>先用 <b>F 手动角色 + D 关键词提示</b>在 V0.5 拿到"会中可用"的最小闭环；同时把 <b>A/B/C</b> 作为 V1.0 的契约级提案并行评估。不要在未拍板前动模型与数据结构。</div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">2.6</span><h3>契约级问题：先提案，不擅自改边界</h3></div>
+    <ul class="feat">
+      <li><b>多语模型是否进交付包</b>：涉及"模型不进 APK、run-as 注入"的既有约束与 V1.0 白名单，需定体积上限与版本锁。</li>
+      <li><b>是否允许端侧 NMT</b>：离线红线不变，但要把"本地模型推理"与"云端翻译"在文档里写死区分，并定体积/延迟/许可。</li>
+      <li><b>双语字幕形态</b>：原文+译文 / 仅译文 / 交替，三选一；会改变字幕可读性与 6 行容量。</li>
+      <li><b>字幕数据结构</b>：当前只有 <code>displayText</code>；加译文或角色标签会让 Room 再改表——而 Room 已越过 v2 到 v3，<b>不能再默认加 migration</b>。</li>
+      <li><b>双人拾音通道</b>：是否允许第二设备或蓝牙麦；"零网络"是否包含本地 P2P，必须在契约里写清。</li>
+      <li><b>"我方扩音"是否在范围内</b>：若不做，要在产品说明里明说"本产品不放大我的声音"，避免会中误期待。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================= PART 3 ================= -->
+<section class="part" id="p2">
+  <div class="part-head"><span class="part-kicker">PART 3</span><h2>现状：规划藏在三处隐线</h2></div>
+  <p class="part-intro">不是"没有规划"，而是规划没有版本层：三处隐线各自回答局部问题，合起来仍缺"这一版算不算完成"。</p>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">2.1</span><h3>三条隐线与它们没覆盖的缺口</h3></div>
+    <figure data-visual-id="three-hidden-lines" data-visual-title="版本规划的三处隐线与缺口" data-visual-type="结构示意图" data-visual-relation="三处隐线分别回答下一步、永久需求、当棒范围，都不回答版本出口" data-visual-source="HANDOFF.md:693–701、716–762；清听_Phase5A/5B/5B'修改计划">
+      <div class="figbox">
+        <svg viewBox="0 0 840 280" role="img" aria-label="三处隐线汇入缺口并指向版本出口制度">
+          <defs>
+            <marker id="arw2" markerWidth="10" markerHeight="10" refX="7" refY="3.5" orient="auto">
+              <path d="M0,0 L7,3.5 L0,7 Z" fill="var(--accent)"></path>
+            </marker>
+          </defs>
+          <g>
+            <rect x="24" y="30" width="238" height="92" rx="10" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+            <text x="40" y="54" font-size="13.5" font-weight="700" fill="var(--text)">① HANDOFF §6.4</text>
+            <text x="40" y="74" font-size="11.5" fill="var(--text-2)">"建议推进顺序"六步</text>
+            <text x="40" y="91" font-size="11.5" fill="var(--text-2)">回答：下一步先做哪件事</text>
+            <text x="40" y="108" font-size="11" fill="var(--muted)">HANDOFF.md:693–701</text>
+          </g>
+          <g>
+            <rect x="292" y="30" width="238" height="92" rx="10" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+            <text x="308" y="54" font-size="13.5" font-weight="700" fill="var(--text)">② 板块七 · 永久锚点</text>
+            <text x="308" y="74" font-size="11.5" fill="var(--text-2)">自动命名 / 左滑双按钮 /</text>
+            <text x="308" y="91" font-size="11.5" fill="var(--text-2)">双模修订工作台</text>
+            <text x="308" y="108" font-size="11" fill="var(--muted)">HANDOFF.md:745–762</text>
+          </g>
+          <g>
+            <rect x="560" y="30" width="256" height="92" rx="10" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+            <text x="576" y="54" font-size="13.5" font-weight="700" fill="var(--text)">③ 每棒修改计划</text>
+            <text x="576" y="74" font-size="11.5" fill="var(--text-2)">熔断项 / 候选方案 / 行号核对</text>
+            <text x="576" y="91" font-size="11.5" fill="var(--text-2)">回答：这一棒改什么、怎么改</text>
+            <text x="576" y="108" font-size="11" fill="var(--muted)">5A / 5B / 5B' 三份计划</text>
+          </g>
+          <g stroke="var(--border-strong)" stroke-width="1.5" stroke-dasharray="5 4" fill="none">
+            <path d="M143 122 L143 160 L410 160"></path>
+            <path d="M411 122 L411 160"></path>
+            <path d="M688 122 L688 160 L430 160"></path>
+          </g>
+          <rect x="230" y="176" width="380" height="66" rx="12" fill="var(--bad-soft)" stroke="var(--bad)" stroke-dasharray="5 4"></rect>
+          <text x="248" y="202" font-size="13.5" font-weight="700" fill="var(--text)">缺口：没有"版本"这一层</text>
+          <text x="248" y="222" font-size="11.8" fill="var(--text-2)">准入 / 出口 / 不允许宣称 / 证据清单 均无统一格式</text>
+          <path d="M420 246 L420 262" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#arw2)"></path>
+          <text x="434" y="262" font-size="12" fill="var(--accent-deep)">本文补的就是这一层（PART 5–6）</text>
+        </svg>
+      </div>
+      <figcaption><b>示意图。</b>三条隐线都是"以棒为单位"的，缺"以版本为单位"的收口。注意板块七的锚点是<b>永久需求</b>，语义不得缩水；它约束"做什么"，不约束"何时算完成"。</figcaption>
+    </figure>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">2.2</span><h3>§6.2 十项半成品：逐项复核</h3></div>
+    <p>交接文档 <span class="src">HANDOFF.md:644–658</span> 列了 10 项"半成品 / 死代码 / 文档漂移"。但那份表是 2026-12-05 的快照；当前源码已经推进过一轮。逐项核对结果<b class="kw">3 项闭环、1 项半闭环、6 项仍存在</b>。</p>
+
+    <figure data-visual-id="halfdone-status" data-visual-title="十项半成品当前状态分布" data-visual-type="状态分布图" data-visual-relation="3 项已闭环、1 项半闭环、6 项仍存在" data-visual-source="逐项 grep 当前源码，见下表">
+      <div class="figbox">
+        <svg viewBox="0 0 840 180" role="img" aria-label="十项半成品状态分布条形图：3 闭环、1 半闭环、6 仍存在">
+          <text x="24" y="30" font-size="12.5" fill="var(--text-2)">共 10 项（HANDOFF §6.2 原始清单）</text>
+          <rect x="24" y="44" width="216" height="42" rx="8" fill="var(--ok-soft)" stroke="var(--ok)"></rect>
+          <text x="40" y="71" font-size="13.5" font-weight="700" fill="var(--ok)">3 项已闭环</text>
+
+          <rect x="248" y="44" width="104" height="42" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"></rect>
+          <text x="262" y="71" font-size="13" font-weight="700" fill="var(--warn)">1 半闭环</text>
+
+          <rect x="360" y="44" width="456" height="42" rx="8" fill="var(--bad-soft)" stroke="var(--bad)"></rect>
+          <text x="376" y="71" font-size="13.5" font-weight="700" fill="var(--bad)">6 项仍存在</text>
+
+          <text x="24" y="110" font-size="11.4" fill="var(--text-2)">已闭环：HomeScreen 接线 / SessionDetail 页面 / correctDisplayText 调用</text>
+          <text x="24" y="128" font-size="11.4" fill="var(--text-2)">半闭环：summaryOverride 读已接、写无调用方</text>
+          <text x="24" y="146" font-size="11.4" fill="var(--text-2)">仍存在：热词候选 / 命中统计 / 死代码 / 图标注释 / 旧文档 / 600ms 缓冲</text>
+          <text x="24" y="166" font-size="10.8" fill="var(--muted)">条形宽度仅示意相对数量，非精确比例。</text>
+        </svg>
+      </div>
+      <figcaption><b>示意图。</b>结论：交接清单不能直接当"当前欠账表"用——它既漏了新欠账（Room v3、写链路），也高估了旧欠账。</figcaption>
+    </figure>
+
+    <div class="figbox scroll-x" style="padding:0;background:transparent;border:0">
+      <table class="tbl">
+        <thead><tr><th style="width:30%">§6.2 原条目</th><th style="width:16%">当前状态</th><th>核对证据</th></tr></thead>
+        <tbody>
+          <tr><td><code>HomeScreen</code> 未接线</td><td><span class="chip ok">已闭环</span></td><td><span class="src">MainActivity.kt:114</span> 已进入首页/工作台状态驱动</td></tr>
+          <tr><td><code>SessionDetail</code> 不存在</td><td><span class="chip ok">已闭环</span></td><td><span class="src">SessionDetailScreen.kt</span> 已落地（含模板渲染与降级）</td></tr>
+          <tr><td><code>summaryOverride</code> 零调用</td><td><span class="chip warn">半闭环</span></td><td>读已接 <span class="src">SessionDetailScreen.kt:111</span>；写 DAO 存在但<b>无调用方</b> <span class="src">Daos.kt:48</span></td></tr>
+          <tr><td><code>correctDisplayText()</code> 零调用</td><td><span class="chip ok">已闭环</span></td><td><span class="src">SessionRevisionSheet.kt:123,142</span></td></tr>
+          <tr><td><code>IndustryLexicon.candidates()</code> 零调用</td><td><span class="chip bad">仍存在</span></td><td>只有 <code>presets</code> / <code>words</code> 被用；<code>candidates()</code> 定义于 <span class="src">IndustryLexicon.kt:74</span>，无调用</td></tr>
+          <tr><td><code>recordHit()</code> / <code>wrongPinyin</code> 零调用</td><td><span class="chip bad">仍存在</span></td><td>DAO <span class="src">Daos.kt:125</span> 与字段 <span class="src">Entities.kt:69</span> 均在，无调用</td></tr>
+          <tr><td><code>MainActivity.AssistApp()</code> 死代码</td><td><span class="chip bad">仍存在</span></td><td><span class="src">MainActivity.kt:171</span>；该文件已 856 行</td></tr>
+          <tr><td>图标 XML 注释仍写绿底 / 69.4%</td><td><span class="chip bad">仍存在</span></td><td><span class="src">mipmap-anydpi-v26/ic_launcher.xml:4–7</span>，与白底描边实际资源不一致</td></tr>
+          <tr><td>旧 README / HANDOFF 过期</td><td><span class="chip bad">仍存在</span></td><td><span class="src">README.md:3</span> 仍写 0.3.0-phase3</td></tr>
+          <tr><td>600ms 蓝牙缓冲未治理</td><td><span class="chip bad">仍存在</span></td><td>源码无对应修复痕迹<span class="badge inf">推断</span>；需真机复测确认</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="insight"><b>用法：</b>这张表应升级为常设台账（<code>HA-01…</code>），每版出口只允许三种变化：新增、降级、关闭。禁止"静默消失"——这正是 CVPro 把 C-01/H-04 编号贯穿两份报告的原因。</div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">2.3</span><h3>新发现的两处实质性漂移</h3></div>
+    <div class="grid2">
+      <div class="card">
+        <h5>Room 越过 v2 边界 <span class="badge fact">事实</span></h5>
+        <p>源码 <code>version = 3</code>，<code>MIGRATION_2_3</code> 一次加 4 列（<code>primaryDomain / previewLine / styleIdx / filtered</code>）。团队约束原为"保持 version=2、零 migration"。</p>
+        <ul>
+          <li class="warn-li">文档 <span class="src">HANDOFF.md:45–57</span> 仍写 v2</li>
+          <li class="bad-li">需蓝军追认，或按提案回退</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h5>人工修订"写"链路断点 <span class="badge fact">事实</span></h5>
+        <p><code>SessionRevisionSheet</code> 已能改 <code>displayText</code>，但 Markdown 纪要保存所需的 <code>updateSummaryOverride()</code> 全仓无调用方。</p>
+        <ul>
+          <li class="warn-li">与 <span class="src">HANDOFF.md:776</span> "0→148 字符"实测记录不一致</li>
+          <li class="bad-li">可能是后续重构丢失，需回归确认</li>
+        </ul>
+      </div>
+    </div>
+    <p class="sub" style="margin-top:12px">这两处都不是"新功能没做"，而是<b>已有承诺与当前源码脱节</b>。版本规划若不先处理，V0.5 的验收会被旧记录误导。</p>
+  </div>
+</section>
+
+<!-- ================= PART 4 ================= -->
+<section class="part" id="p3">
+  <div class="part-head"><span class="part-kicker">PART 4</span><h2>借什么、不借什么</h2></div>
+  <p class="part-intro">CVPro 是桌面端 Clash 客户端 + 本地 HTTP 桥；HearAssist 是纯离线 Android App。可比的是"交付可信度"，不可比的是"攻击面"。</p>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">3.1</span><h3>值得吸收的 10 条</h3></div>
+    <div class="figbox scroll-x" style="padding:0;background:transparent;border:0">
+      <table class="tbl">
+        <thead><tr><th style="width:27%">CVPro 做法</th><th style="width:17%">HearAssist 现状</th><th>落位建议</th></tr></thead>
+        <tbody>
+          <tr><td><b>A 判断拆分</b><br><span class="sub">"构建是否启动程序"与"运行是否自启"分开；"能运行"与"可称正式版"分开</span></td><td>§6.2 诚实但只有"实现/未实现"二维</td><td>完成度拆四档（PART 6.1），只有第 ④ 档进交付清单</td></tr>
+          <tr><td><b>B 四段分账</b><br><span class="sub">设"不能宣称完成的事"专节；"改善但不等于完成"</span></td><td>诚实度高，但无固定栏目，靠人记得写</td><td>出口报告固定四节：交付 / 明确降级 / 不能宣称 / 待拍板（PART 6.2）</td></tr>
+          <tr><td><b>C 正负成对</b><br><span class="sub">伪造 Origin→403、正常→200；XSS 12 项均为 0</span></td><td>Phase 1 已有负向场景，但未固化为模板</td><td>五列验收表 + 每版必跑负向清单（PART 6.3–6.4）</td></tr>
+          <tr><td><b>D 基线快照</b><br><span class="sub">交接先落 baseline.json，区分"存量"与"本次产生"</span></td><td>只记"本次"，未记装包前状态</td><td>真机验收前落 <code>baseline_*.json</code>，验收后 diff（PART 7.1）</td></tr>
+          <tr><td><b>E 隔离验证 + 依赖账本</b><br><span class="sub">影子构建不覆盖现役；SOURCE.json + BUILD.md + LICENSE</span></td><td>已有 <code>.dev</code> 包隔离；但 AAR 缺失、测试写死路径</td><td>依赖 MANIFEST 与哈希入册；绝对路径写进"不能宣称"（PART 7.2）</td></tr>
+          <tr><td><b>F 单一事实源</b><br><span class="sub">文档/注释/UI/版本四套口径漂移要收敛</span></td><td>README、gradle 注释、图标注释、交接表四处滞后</td><td>版本号唯一事实源 = <code>build.gradle.kts</code>；其余只引用不复制</td></tr>
+          <tr><td><b>G 发布物白名单</b><br><span class="sub">区分完整包/增量包/源码包；排除原图、脚本、data</span></td><td>已有"模型不进 APK"强边界，但没定义"交付物是什么"</td><td>三类交付物 + 不入包清单（PART 7.3）</td></tr>
+          <tr><td><b>H 台账编号化</b><br><span class="sub">C-01/H-04 跨报告追踪，并纠正前一棒结论</span></td><td>10 项半成品无编号、无状态流转</td><td><code>HA-xx</code> 台账，状态只增删改三种</td></tr>
+          <tr><td><b>I 可复跑复验</b><br><span class="sub">报告附复验命令与 evidence 索引</span></td><td><code>verify_*.py --selfcheck</code> 已具此性质</td><td>每版出口附 5 条复验命令（PART 6.2 模板末节）</td></tr>
+          <tr><td><b>J 拍板归属</b><br><span class="sub">"需用户拍板，不由代理默认"</span></td><td>熔断机制保证不擅自决定，但结果散落各棒</td><td>常设"待拍板池"，每版清算（PART 9）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">3.2</span><h3>不适用的 5 条</h3></div>
+    <div class="figbox scroll-x" style="padding:0;background:transparent;border:0">
+      <table class="tbl">
+        <thead><tr><th style="width:24%">CVPro 内容</th><th style="width:14%">判定</th><th>理由 / 反向提醒</th></tr></thead>
+        <tbody>
+          <tr><td>通配 CORS / Origin / CSRF</td><td><span class="chip neutral">不适用</span></td><td>单 Activity Compose，无 HTTP 控制面、无浏览器调用方</td></tr>
+          <tr><td>CSP / nonce / innerHTML 转义</td><td><span class="chip warn">部分适用</span></td><td>已有 WebView 渲染纪要：<span class="src">SessionDetailScreen.kt:268–275</span> 已关 JS 与 DOM Storage，<span class="src">ReportComposer.kt:263</span> 已转义。应升级为<b>回归用例</b>，并禁止未来为富文本打开 JS 或引入外链/CDN</td></tr>
+          <tr><td>自动打开浏览器 / Edge 回退默认值</td><td><span class="chip neutral">不适用</span></td><td>对应物是调试注入与开发者层开关；沿用"默认关闭 + 显式开启"的默认值哲学</td></tr>
+          <tr><td>源码自建 core / vendor 上游</td><td><span class="chip neutral">不适用</span></td><td>不引入外部内核；但"来源可审计"精神适用 → 依赖 MANIFEST</td></tr>
+          <tr><td>TUN / 系统代理 / 服务 / junction</td><td><span class="chip neutral">不适用</span></td><td>桌面系统接管；Android 侧红线是零网络、零系统级接管。不应为"HTML 导出"引入本地回环 HTTP 服务，必须走 <code>FileProvider</code> + 单文件内联资源</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="warnbox"><b>一处容易借错的：</b>CVPro 的"零自动启动判定表"不适用，但它的<b>逐启动点列法</b>可以借到后台链审计——<code>MainActivity</code> → 采集服务（1001）→ 播放服务（1002）→ 悬浮窗 → 通知，逐点标"用户触发 / 系统触发 / 异常路径"。</div>
+  </div>
+</section>
+
+<!-- ================= PART 5 ================= -->
+<section class="part" id="p4">
+  <div class="part-head"><span class="part-kicker">PART 5</span><h2>四个版本单元：按「能不能开完会」重排</h2></div>
+  <p class="part-intro">编号与 v1 一致（V0.4.x→V1.0），但<b>内容优先级按会中阻断点重排</b>：能把会开下去的往前放，会后体验往后放。不新增 Phase 编号，避免与既有派单令冲突。</p>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">5.0</span><h3>重排原则与对照</h3></div>
+    <div class="figbox scroll-x" style="padding:0;background:transparent;border:0">
+      <table class="tbl">
+        <thead><tr><th style="width:12%">版本</th><th style="width:26%">会中阻断点</th><th style="width:30%">本版要解决</th><th>出口（硬条件）</th></tr></thead>
+        <tbody>
+          <tr><td><b>V0.4.x</b><br><span class="sub">收口 + 量基线</span></td><td>不知道现在到底多快、多可读、英文能用到什么程度</td><td>依赖账本、可复现构建、漂移巡检、台账 + <b>一次会中基线测量</b></td><td>四段报告 + 哈希 + 漂移 0 + 台账 + 基线数据</td></tr>
+          <tr><td><b>V0.5</b><br><span class="sub">会中闭环</span></td><td>英语无译文、分不清谁在说、字号不能调、无端到端延迟</td><td>英文质量评测 → 手动角色 → 可读性档位 → 延迟打点 → 纠错/语音改字</td><td>模拟会中任务达标（关键信息复述 ≥80%）</td></tr>
+          <tr><td><b>V0.6</b><br><span class="sub">长会与嘈杂</span></td><td>60 分钟撑不住、嘈杂就塌、会后导出缺失</td><td>长会/电量/热、嘈杂回放回归、会后导出与对比条</td><td>时间序列证据 + 嘈杂退化报告</td></tr>
+          <tr><td><b>V1.0</b><br><span class="sub">出国可交付</span></td><td>需要真翻译、多语、现场部署</td><td>多语模型与端侧翻译落地、模型包与许可、二机 SOP</td><td>在国外客户现场（或等效）开完一场会并留证</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="card"><h5>相对 v1 的升 <span class="chip ok">提到前面</span></h5><ul>
+        <li class="ok-li">英语字幕质量与"是否需要译文"的裁决</li>
+        <li class="ok-li">双人角色区分（先做零模型的手动切换）</li>
+        <li class="ok-li">字幕字号档位与端到端延迟打点</li>
+        <li class="ok-li">会中基线测量（放进 V0.4.x 出口）</li>
+      </ul></div>
+      <div class="card"><h5>相对 v1 的降 <span class="chip warn">后移</span></h5><ul>
+        <li class="warn-li">HTML 导出、双色对比条 → 移到 V0.6</li>
+        <li class="warn-li">点击纠错 → V0.5 内排在角色与可读性之后</li>
+        <li class="warn-li">单句语音改字 → 引擎已在（<code>SingleShotRecognizer</code>）但<b>无调用方</b>，仍列 V0.5 末尾</li>
+      </ul></div>
+    </div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">5.1</span><h3>V0.4.x 收口：先把"现在"钉住，并量一次会中基线</h3></div>
+    <p><b>准入：</b>无。<b>出口：</b>四段报告 + <code>apk.sha256</code> 与依赖哈希 + 漂移巡检 0 处 + 台账无"无状态" + <b>一份会中基线数据</b>。</p>
+    <figure data-visual-id="v04-gates" data-visual-title="V0.4.x 五道收口闸" data-visual-type="流程图" data-visual-relation="依赖账本 → 可复现构建 → 漂移巡检 → 台账 → 会中基线测量" data-visual-source="v1 四道闸 + v2 新增基线测量">
+      <div class="figbox">
+        <svg viewBox="0 0 840 200" role="img" aria-label="V0.4.x 收口的五道闸门流程">
+          <defs><marker id="arw8" markerWidth="10" markerHeight="10" refX="7" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 Z" fill="var(--accent)"></path></marker></defs>
+          <g>
+            <rect x="12" y="46" width="148" height="88" rx="10" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+            <text x="26" y="70" font-size="12" font-weight="700" fill="var(--text)">① 依赖账本</text>
+            <text x="26" y="90" font-size="10.6" fill="var(--text-2)">AAR + 模型 MANIFEST</text>
+            <text x="26" y="106" font-size="10.6" fill="var(--text-2)">哈希 / 来源 / 许可</text>
+            <text x="26" y="124" font-size="10.4" fill="var(--bad)">AAR 缺失</text>
+          </g>
+          <path d="M164 90 L186 90" stroke="var(--accent)" stroke-width="1.7" marker-end="url(#arw8)"></path>
+          <g>
+            <rect x="192" y="46" width="148" height="88" rx="10" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+            <text x="206" y="70" font-size="12" font-weight="700" fill="var(--text)">② 可复现构建</text>
+            <text x="206" y="90" font-size="10.6" fill="var(--text-2)">assemble / lint / test</text>
+            <text x="206" y="106" font-size="10.6" fill="var(--text-2)">干净副本 + 哈希</text>
+            <text x="206" y="124" font-size="10.4" fill="var(--bad)">当前不可执行</text>
+          </g>
+          <path d="M344 90 L366 90" stroke="var(--accent)" stroke-width="1.7" marker-end="url(#arw8)"></path>
+          <g>
+            <rect x="372" y="46" width="148" height="88" rx="10" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+            <text x="386" y="70" font-size="12" font-weight="700" fill="var(--text)">③ 漂移巡检</text>
+            <text x="386" y="90" font-size="10.6" fill="var(--text-2)">README / 注释 / 图标</text>
+            <text x="386" y="106" font-size="10.6" fill="var(--text-2)">写死路径 / Room v3</text>
+            <text x="386" y="124" font-size="10.4" fill="var(--warn)">≥4 处滞后</text>
+          </g>
+          <path d="M524 90 L546 90" stroke="var(--accent)" stroke-width="1.7" marker-end="url(#arw8)"></path>
+          <g>
+            <rect x="552" y="46" width="132" height="88" rx="10" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+            <text x="566" y="70" font-size="12" font-weight="700" fill="var(--text)">④ 台账</text>
+            <text x="566" y="90" font-size="10.6" fill="var(--text-2)">HA-01…</text>
+            <text x="566" y="106" font-size="10.6" fill="var(--text-2)">等级 / 档位</text>
+            <text x="566" y="124" font-size="10.4" fill="var(--accent-deep)">12 项入账</text>
+          </g>
+          <path d="M688 90 L710 90" stroke="var(--accent)" stroke-width="1.7" marker-end="url(#arw8)"></path>
+          <g>
+            <rect x="716" y="46" width="112" height="88" rx="10" fill="var(--accent-soft)" stroke="var(--accent)"></rect>
+            <text x="730" y="70" font-size="12" font-weight="700" fill="var(--text)">⑤ 会中基线</text>
+            <text x="730" y="90" font-size="10.4" fill="var(--text-2)">延迟 / 可读</text>
+            <text x="730" y="106" font-size="10.4" fill="var(--text-2)">英文可用度</text>
+            <text x="730" y="124" font-size="10.4" fill="var(--text-2)">电量曲线</text>
+          </g>
+          <text x="12" y="172" font-size="11.2" fill="var(--muted)">前四道不改代码即可做；第五道只需一次 30 分钟真机会议，不依赖新功能。</text>
+        </svg>
+      </div>
+      <figcaption><b>示意图。</b>第⑤道闸是 v2 新增：没有"现在多快/多可读"的数，V0.5 的验收就只能靠感觉，这与 CVPro 批评的"看代码应该没问题"是同一类错误。</figcaption>
+    </figure>
+    <div class="gate">
+      <div class="gcard"><span class="gno">基线 1</span><b>延迟</b><p>采集→partial 首字、→final 定型，各记 10 句取中位。</p></div>
+      <div class="gcard"><span class="gno">基线 2</span><b>可读性</b><p>30sp 在 0.5 / 1 / 2 m 的目视确认与偏好评。</p></div>
+      <div class="gcard"><span class="gno">基线 3</span><b>英文可用度</b><p>10 句英文样本的转写照抄正确率（人工判读）。</p></div>
+      <div class="gcard"><span class="gno">基线 4</span><b>电量</b><p>60 分钟模拟会的电量与机身温度曲线。</p></div>
+    </div>
+    <div class="decision"><b>不允许宣称：</b>基线测量完成前，不得对外说"可用于会中"；只能写"安静环境下字幕链路已通"。</div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">5.2</span><h3>V0.5 会中沟通闭环：先保证"会开得下去"</h3></div>
+    <p><b>准入：</b>V0.4.x 出口已签；PART 2.6 的六条契约问题中，至少"双语形态 / 角色方案 / 数据结构"三条有裁决；封板文件仍不动。<b>出口：</b>用"模拟会中任务"验收，而不是"功能点全绿"。</p>
+    <figure data-visual-id="v05-deps" data-visual-title="V0.5 会中能力依赖" data-visual-type="依赖图" data-visual-relation="英文质量与角色区分先行；翻译需裁决；纠错与语音改字后置" data-visual-source="PART 2 核对结论 + 5-B 熔断 1">
+      <div class="figbox">
+        <svg viewBox="0 0 840 300" role="img" aria-label="V0.5 会中能力依赖关系">
+          <defs><marker id="arw9" markerWidth="10" markerHeight="10" refX="7" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 Z" fill="var(--accent)"></path></marker></defs>
+          <rect x="28" y="52" width="190" height="78" rx="10" fill="var(--accent-soft)" stroke="var(--accent)"></rect>
+          <text x="44" y="76" font-size="12.5" font-weight="700" fill="var(--text)">① 英文质量评测</text>
+          <text x="44" y="96" font-size="10.8" fill="var(--text-2)">转写照抄 / 标点 / 大小写</text>
+          <text x="44" y="113" font-size="10.8" fill="var(--text-2)">零新依赖，先量后修</text>
+
+          <path d="M222 91 L266 91" stroke="var(--accent)" stroke-width="1.7" marker-end="url(#arw9)"></path>
+          <rect x="272" y="52" width="190" height="78" rx="10" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+          <text x="288" y="76" font-size="12.5" font-weight="700" fill="var(--text)">② 手动角色区分</text>
+          <text x="288" y="96" font-size="10.8" fill="var(--text-2)">"我说 / 对方说"切换</text>
+          <text x="288" y="113" font-size="10.8" fill="var(--text-2)">零模型、不改契约</text>
+
+          <rect x="516" y="52" width="296" height="78" rx="10" fill="var(--warn-soft)" stroke="var(--warn)" stroke-dasharray="5 4"></rect>
+          <text x="532" y="76" font-size="12.5" font-weight="700" fill="var(--text)">③ 双语 / 翻译（待拍板）</text>
+          <text x="532" y="96" font-size="10.8" fill="var(--text-2)">NMT 体积与延迟未定；字幕数据结构未定</text>
+          <text x="532" y="113" font-size="10.6" fill="var(--warn)">未裁决前只做"关键词提示"过渡</text>
+
+          <rect x="28" y="188" width="190" height="74" rx="10" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+          <text x="44" y="212" font-size="12.5" font-weight="700" fill="var(--text)">④ 可读性档位</text>
+          <text x="44" y="232" font-size="10.8" fill="var(--text-2)">字号 30/36/42sp + 行数</text>
+          <text x="44" y="249" font-size="10.8" fill="var(--text-2)">端到端延迟打点</text>
+
+          <rect x="272" y="188" width="190" height="74" rx="10" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+          <text x="288" y="212" font-size="12.5" font-weight="700" fill="var(--text)">⑤ 点击纠错</text>
+          <text x="288" y="232" font-size="10.8" fill="var(--text-2)">会后/间隙用；会中次优先</text>
+
+          <rect x="516" y="188" width="296" height="74" rx="10" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+          <text x="532" y="212" font-size="12.5" font-weight="700" fill="var(--text)">⑥ 语音改字接线</text>
+          <text x="532" y="232" font-size="10.8" fill="var(--text-2)">引擎已在（SingleShotRecognizer），缺 UI 调用方</text>
+          <text x="532" y="249" font-size="10.8" fill="var(--text-2)">会中不可用（抢麦），只做会后修订</text>
+
+          <text x="28" y="286" font-size="10.8" fill="var(--muted)">施工顺序 ①→②→④→③(若批准)→⑤→⑥；③ 若未裁决，用关键词提示占位。</text>
+        </svg>
+      </div>
+      <figcaption><b>示意图。</b>与 v1 最大的不同：纠错降为⑤、语音改字排⑥，会后导出移到 V0.6；会中"听得懂"的①②④升到前面。③ 未裁决时不施工，只用关键词提示占位。</figcaption>
+    </figure>
+    <div class="warnbox"><b>会中验收方式（建议）：</b>让一位同事扮演客户，说 10 句含关键信息的话（时间、价格、数量、型号），用户只看字幕复述；<b>复述正确 ≥8/10</b> 才算 V0.5 出口。英文版同样跑一遍。</div>
+    <div class="decision"><b>不允许宣称：</b>不得用"字幕能出字"代表"会中可用"；不得用安静办公室数据代表远场或嘈杂；翻译未落地前不得暗示"能听懂外语"。</div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">5.3</span><h3>V0.6 长会与嘈杂：把"开一小时"变成证据</h3></div>
+    <p><b>准入：</b>V0.5 任务验收通过。<b>出口：</b>长会曲线 + 嘈杂退化报告 + 会后导出补位。<b>范围：</b>60 分钟连续会（电量/热/内存）、嘈杂与远场录音回放回归、跨夜挂机、冷启动残留、<b>HTML 导出与双色对比条（v1 的 V0.5 项后移至此）</b>。</p>
+    <div class="grid2">
+      <div class="card"><h5>长会要看的三个数</h5><ul>
+        <li>电量曲线（起止 %、温升）</li>
+        <li>ASR 持续推理下的内存与掉帧</li>
+        <li>final 延迟是否随时间退化</li>
+      </ul></div>
+      <div class="card"><h5>嘈杂要看的两个场景</h5><ul>
+        <li>展会/餐厅实录回放（非合成噪声）</li>
+        <li>对方 2 m 外、侧向说话</li>
+        <li class="warn-li">若 ASR 仍不吃降噪，需明确写"不适用嘈杂环境"</li>
+      </ul></div>
+    </div>
+    <div class="decision"><b>不允许宣称：</b>没有连续曲线不得称"长会稳定"；没有嘈杂回放数据不得称"适应现场"；导出未在飞行模式打开成品前不得称"已完成"。</div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">5.4</span><h3>V1.0 出国可交付：翻译与多语是门槛</h3></div>
+    <p><b>准入：</b>PART 2.6 的"多语模型 / 端侧 NMT / 数据结构"三项已裁决。<b>出口：</b>在国外客户现场（或等效英文+第三语场景）开完一场会并留证；二机部署一次装成；升级不丢数据；回滚可执行；白名单 0 越界。<b>范围：</b>多语模型与端侧翻译落地、模型包与许可、签名与 keystore、安装升级 SOP、离线证明（无 INTERNET + 飞行模式）。</p>
+    <figure data-visual-id="v10-deliverables" data-visual-title="三类交付物与多语/翻译增量" data-visual-type="白名单示意图" data-visual-relation="APK、模型资产包、源码快照三包分立；多语与翻译模型只进模型包" data-visual-source="v1 白名单 + v2 多语/翻译增量">
+      <div class="figbox">
+        <svg viewBox="0 0 840 240" role="img" aria-label="三类交付物白名单与多语翻译模型位置">
+          <rect x="26" y="28" width="250" height="112" rx="10" fill="var(--surface)" stroke="var(--accent)"></rect>
+          <text x="42" y="52" font-size="12.5" font-weight="700" fill="var(--text)">① APK 包</text>
+          <text x="42" y="72" font-size="10.8" fill="var(--text-2)">debug / release + sha256</text>
+          <text x="42" y="88" font-size="10.8" fill="var(--text-2)">+ 版本说明（四段）</text>
+          <text x="42" y="108" font-size="10.6" fill="var(--accent-deep)">不含任何模型权重</text>
+
+          <rect x="292" y="28" width="270" height="112" rx="10" fill="var(--surface)" stroke="var(--accent)"></rect>
+          <text x="308" y="52" font-size="12.5" font-weight="700" fill="var(--text)">② 模型资产包</text>
+          <text x="308" y="72" font-size="10.8" fill="var(--text-2)">ASR（中英，或新增多语）</text>
+          <text x="308" y="88" font-size="10.8" fill="var(--text-2)">+ 标点 + 可选 NMT</text>
+          <text x="308" y="104" font-size="10.8" fill="var(--text-2)">+ 哈希 / 来源 / 许可 / 注入 SOP</text>
+          <text x="308" y="124" font-size="10.6" fill="var(--warn)">体积上限需拍板</text>
+
+          <rect x="578" y="28" width="236" height="112" rx="10" fill="var(--surface)" stroke="var(--accent)"></rect>
+          <text x="594" y="52" font-size="12.5" font-weight="700" fill="var(--text)">③ 源码快照</text>
+          <text x="594" y="72" font-size="10.8" fill="var(--text-2)">contracts/ baseline/ tools/</text>
+          <text x="594" y="88" font-size="10.8" fill="var(--text-2)">+ tag + 哈希清单</text>
+          <text x="594" y="108" font-size="10.6" fill="var(--accent-deep)">真实原文不入库</text>
+
+          <rect x="26" y="164" width="788" height="54" rx="10" fill="var(--bad-soft)" stroke="var(--bad)" stroke-dasharray="5 4"></rect>
+          <text x="42" y="186" font-size="12" font-weight="700" fill="var(--bad)">不入包</text>
+          <text x="42" y="206" font-size="10.8" fill="var(--text-2)">根目录取证截图 / ui_*.xml / logcat · build/ · 调试注入 · 真实会议原文 · 本机绝对路径</text>
+        </svg>
+      </div>
+      <figcaption><b>示意图。</b>多语与翻译模型只进"模型资产包"，永不进 APK——这样"换语言"是换包，不是发新版 App。</figcaption>
+    </figure>
+    <div class="decision"><b>不允许宣称：</b>未在国外客户场景实测前，不得称"可出国使用"；未签名、未二机验证前，不得称"正式版"。</div>
+  </div>
+</section>
+
+<!-- ================= PART 6 ================= -->
+<section class="part" id="p5">
+  <div class="part-head"><span class="part-kicker">PART 6</span><h2>四套工具：可直接抄用</h2></div>
+  <p class="part-intro">这四件东西的作用不是"多写文档"，而是让"能不能叫交付"不再靠人判断。</p>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">5.1</span><h3>完成度四档</h3></div>
+    <figure data-visual-id="four-levels" data-visual-title="完成度四档与交付闸" data-visual-type="判定示意图" data-visual-relation="只有第④档能进交付清单；指不到证据自动降为②" data-visual-source="对照 CVPro '构建动作/运行行为/正式版' 三重拆分">
+      <div class="figbox">
+        <svg viewBox="0 0 840 250" role="img" aria-label="完成度四档阶梯：代码在位、已接线、已实测、已交付">
+          <defs>
+            <marker id="arw5" markerWidth="10" markerHeight="10" refX="7" refY="3.5" orient="auto">
+              <path d="M0,0 L7,3.5 L0,7 Z" fill="var(--muted)"></path>
+            </marker>
+          </defs>
+          <g>
+            <rect x="36" y="164" width="168" height="52" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)"></rect>
+            <text x="52" y="186" font-size="13" font-weight="700" fill="var(--text)">① 代码在位</text>
+            <text x="52" y="204" font-size="11" fill="var(--text-2)">能 grep 到</text>
+          </g>
+          <g>
+            <rect x="230" y="130" width="168" height="86" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)"></rect>
+            <text x="246" y="152" font-size="13" font-weight="700" fill="var(--text)">② 已接线</text>
+            <text x="246" y="170" font-size="11" fill="var(--text-2)">从入口可追溯调用链</text>
+            <text x="246" y="188" font-size="10.5" fill="var(--text-2)">（HomeScreen 已升级）</text>
+          </g>
+          <g>
+            <rect x="424" y="96" width="168" height="120" rx="8" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+            <text x="440" y="118" font-size="13" font-weight="700" fill="var(--text)">③ 已实测</text>
+            <text x="440" y="136" font-size="11" fill="var(--text-2)">目标真机跑通</text>
+            <text x="440" y="152" font-size="11" fill="var(--text-2)">有截图/日志/断言</text>
+            <text x="440" y="170" font-size="11" fill="var(--text-2)">7 项固定环境参数</text>
+          </g>
+          <g>
+            <rect x="618" y="62" width="186" height="154" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"></rect>
+            <text x="634" y="84" font-size="13" font-weight="700" fill="var(--text)">④ 已交付</text>
+            <text x="634" y="102" font-size="11" fill="var(--text-2)">③ + 过本版出口门禁</text>
+            <text x="634" y="118" font-size="11" fill="var(--text-2)">+ 无未声明降级</text>
+            <text x="634" y="136" font-size="11" fill="var(--text-2)">+ 出口报告签字</text>
+            <text x="634" y="160" font-size="10.8" fill="var(--accent-deep)">唯一可写入"本版交付"</text>
+          </g>
+          <g stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arw5)" fill="none">
+            <path d="M206 190 L226 190"></path>
+            <path d="M400 168 L420 168"></path>
+            <path d="M594 140 L614 140"></path>
+          </g>
+          <text x="36" y="238" font-size="11.4" fill="var(--muted)">反向规则：宣称第④档却指不到③的证据路径 → 自动降为②。</text>
+        </svg>
+      </div>
+      <figcaption><b>示意图。</b>这套分档直接治 §6.2 那类"完整实现但未接线"的表述：它既不是没做，也远不是可用。</figcaption>
+    </figure>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">5.2</span><h3>出口四段分账</h3></div>
+    <div class="grid2">
+      <div class="card"><h5>一、本版交付 <span class="chip ok">④ 档</span></h5><p>逐项带证据路径；指不到证据的不许写进来。</p></div>
+      <div class="card"><h5>二、本版明确降级 <span class="chip warn">写清影响</span></h5><p>做到什么程度、降到什么程度、用户可见影响、依据哪次裁决/熔断。</p></div>
+      <div class="card"><h5>三、本版不能宣称 <span class="chip bad">残余风险</span></h5><p>未验证原因 + 残余风险 + 复验条件。对标 CVPro「仍然没有解决/不能宣称完成的事」。</p></div>
+      <div class="card"><h5>四、待拍板 <span class="chip neutral">归属人</span></h5><p>不属于开发/测试可决定的事项，逐项给建议与影响，等拍板。</p></div>
+    </div>
+    <p class="sub" style="margin-top:12px">纪律沿用 <span class="src">collab/协作规约-v1.0.md:48</span>：蓝军输出"缺一段不算完成"。把同样的硬性要求搬到版本报告上即可，不必新造制度。</p>
+    <div class="insight"><b>模板末节固定五条复验命令：</b>构建三件套 → 契约 verify 自检 → 三条红线 grep → 真机 7 参数取证 → 产物哈希核对。</div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">5.3</span><h3>五列验收表（用真实证据示范）</h3></div>
+    <div class="figbox scroll-x" style="padding:0;background:transparent;border:0">
+      <table class="tbl">
+        <thead><tr><th style="width:24%">验收项</th><th style="width:22%">预期</th><th style="width:22%">实测</th><th style="width:22%">证据路径</th><th>标注</th></tr></thead>
+        <tbody>
+          <tr><td>双前台服务并发</td><td>1001 采集 + 1002 播放两条通知同时在线</td><td>Phase 1 真机通过</td><td><span class="src">README.md:73</span>；Manifest 两个独立 service <span class="src">:52,57</span></td><td><span class="badge fact">事实</span></td></tr>
+          <tr><td>改写 <code>rawText</code></td><td>原值不变，仅 <code>displayText</code> 变，<code>isCorrected=1</code></td><td>5-B 真机验证通过</td><td><span class="src">HANDOFF.md:775</span></td><td><span class="badge fact">事实</span></td></tr>
+          <tr><td>管理态主 FAB 隐藏</td><td>底部青绿胶囊像素数 = 0</td><td>0；删除/完成净距 129px ≥ 72px 门禁 PASS</td><td><span class="src">evidence_5b1p/README.md:9–11</span></td><td><span class="badge fact">事实</span></td></tr>
+          <tr><td>飞行模式全功能</td><td>字幕、纪要、导出均可用</td><td>未做</td><td>—</td><td><span class="badge tbd">待验证</span></td></tr>
+          <tr><td>纪要 HTML 注入载荷</td><td>不执行、不破版</td><td>JS 已关 + 转义已在，但无回归用例</td><td><span class="src">SessionDetailScreen.kt:268–275</span></td><td><span class="badge inf">推断</span> 风险已收窄</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="sub" style="margin-top:10px">注意第 2、3 行的写法：不是"测试通过"，而是"谁在什么环境看到的、证据在哪"。这是 CVPro 表格三列法唯一需要补的第五列。</p>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">5.4</span><h3>每版必跑的负向用例</h3></div>
+    <p>CVPro 用"必须失败的用例"证明防线有效；HearAssist 的等价物不是网络安全，而是离线、不可变与红线。</p>
+    <div class="figbox scroll-x" style="padding:0;background:transparent;border:0">
+      <table class="tbl">
+        <thead><tr><th style="width:30%">负向用例</th><th style="width:26%">预期（必须失败/必须成立）</th><th style="width:18%">当前</th><th>依据</th></tr></thead>
+        <tbody>
+          <tr><td>飞行模式 / 无网络</td><td>字幕、纪要、导出全部可用</td><td><span class="badge tbd">待验证</span></td><td>离线是产品第一红线</td></tr>
+          <tr><td>Manifest 出现 <code>INTERNET</code></td><td>0 处</td><td><span class="badge fact">当前 0 处</span></td><td><span class="src">AndroidManifest.xml:5–23</span></td></tr>
+          <tr><td>改写 <code>rawText</code></td><td>任何路径都改不动</td><td><span class="badge fact">已实测</span></td><td><span class="src">HANDOFF.md:775</span></td></tr>
+          <tr><td>单数 <code>getRoutedDevice(</code> / <code>VOICE_COMMUNICATION</code> / 合并 <code>microphone|mediaPlayback</code></td><td>各 0 处</td><td><span class="badge fact">0 处</span></td><td><span class="src">HANDOFF_TO_OFFICE.md</span> §五</td></tr>
+          <tr><td>纪要 HTML 塞 <code>&lt;script&gt;</code> 或引号</td><td>不执行、不破版</td><td><span class="badge inf">待固化</span></td><td>转义在 <span class="src">ReportComposer.kt:263</span></td></tr>
+          <tr><td>管理态误触底部胶囊</td><td>胶囊不存在（像素 0）</td><td><span class="badge fact">已实测</span></td><td><span class="src">evidence_5b1p/README.md:9</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PART 7 ================= -->
+<section class="part" id="p6">
+  <div class="part-head"><span class="part-kicker">PART 7</span><h2>证据基建：基线、依赖、发布物</h2></div>
+  <p class="part-intro">HearAssist 在"同包同源 + 固定环境参数"上已强于 CVPro；缺的是"装包前基线"与"依赖/发布物账本"。</p>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">6.1</span><h3>真机基线快照</h3></div>
+    <p>为什么需要：5-B 用"新会话 id=24 自动命名"作证据，但若没有装包前基线，就无法证明 id=24 是本次新建而非历史数据。</p>
+    <figure data-visual-id="baseline-diff" data-visual-title="基线快照与验收后对比" data-visual-type="取证示意图" data-visual-relation="先记录装包前状态，验收后再取一次，用 diff 证明本次新增" data-visual-source="对照 CVPro evidence/baseline.json 的做法">
+      <div class="figbox">
+        <svg viewBox="0 0 840 240" role="img" aria-label="基线快照与验收后快照的对比示意">
+          <defs>
+            <marker id="arw6" markerWidth="10" markerHeight="10" refX="7" refY="3.5" orient="auto">
+              <path d="M0,0 L7,3.5 L0,7 Z" fill="var(--accent)"></path>
+            </marker>
+          </defs>
+          <rect x="28" y="34" width="300" height="150" rx="10" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+          <text x="44" y="58" font-size="12.5" font-weight="700" fill="var(--text)">baseline_&lt;version&gt;.json</text>
+          <text x="44" y="80" font-size="11.2" fill="var(--text-2)">已装 versionCode / versionName</text>
+          <text x="44" y="98" font-size="11.2" fill="var(--text-2)">DB 会话数 / 最大 id</text>
+          <text x="44" y="116" font-size="11.2" fill="var(--text-2)">filesDir/sherpa 文件清单 + 哈希</text>
+          <text x="44" y="134" font-size="11.2" fill="var(--text-2)">权限授予状态</text>
+          <text x="44" y="152" font-size="11.2" fill="var(--text-2)">前台服务进程</text>
+          <text x="44" y="172" font-size="10.8" fill="var(--muted)">验收前 5 分钟内采集</text>
+
+          <path d="M336 108 L382 108" stroke="var(--accent)" stroke-width="2" marker-end="url(#arw6)"></path>
+          <text x="336" y="94" font-size="11" fill="var(--accent-deep)">diff</text>
+
+          <rect x="392" y="34" width="300" height="150" rx="10" fill="var(--surface)" stroke="var(--accent)"></rect>
+          <text x="408" y="58" font-size="12.5" font-weight="700" fill="var(--text)">after_&lt;version&gt;.json</text>
+          <text x="408" y="80" font-size="11.2" fill="var(--text-2)">新增会话 id=24（本次产生）</text>
+          <text x="408" y="98" font-size="11.2" fill="var(--text-2)">模型哈希未变（未被替换）</text>
+          <text x="408" y="116" font-size="11.2" fill="var(--text-2)">权限状态变化（重装后需重授）</text>
+          <text x="408" y="134" font-size="11.2" fill="var(--text-2)">服务进程仍为 1001 / 1002</text>
+          <text x="408" y="152" font-size="11.2" fill="var(--text-2)">截图 + logcat 片段路径</text>
+          <text x="408" y="172" font-size="10.8" fill="var(--muted)">验收结束即采集</text>
+
+          <text x="28" y="216" font-size="11.6" fill="var(--text-2)">出口报告第一节的每一行，都应能对到 diff 里的一个字段——这就是"区分存量与本次产生"。</text>
+        </svg>
+      </div>
+      <figcaption><b>示意图。</b>字段清单可随版本增减，但"验收前必须有一份 baseline"是硬要求。CVPro 用同一手法把"接手前就存在的进程"与"我启动的进程"分开。</figcaption>
+    </figure>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">6.2</span><h3>依赖账本：当前是断的</h3></div>
+    <figure data-visual-id="dep-chain" data-visual-title="构建与运行依赖链上的断点" data-visual-type="依赖链示意图" data-visual-relation="AAR 缺失导致构建断裂；测试写死路径导致换机断裂" data-visual-source="build.gradle.kts:53、app/libs 目录、RealMeetingExportTest.kt:27">
+      <div class="figbox">
+        <svg viewBox="0 0 840 230" role="img" aria-label="构建与运行依赖链示意，AAR 与模型、测试路径处存在断点">
+          <g>
+            <rect x="24" y="40" width="150" height="58" rx="8" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+            <text x="40" y="64" font-size="12" font-weight="700" fill="var(--text)">build.gradle.kts</text>
+            <text x="40" y="84" font-size="10.8" fill="var(--text-2)">files("libs/*.aar")</text>
+          </g>
+          <line x1="178" y1="69" x2="238" y2="69" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"></line>
+          <g>
+            <rect x="244" y="40" width="150" height="58" rx="8" fill="var(--bad-soft)" stroke="var(--bad)"></rect>
+            <text x="260" y="64" font-size="12" font-weight="700" fill="var(--bad)">AAR 缺失</text>
+            <text x="260" y="84" font-size="10.8" fill="var(--text-2)">app/libs 为空</text>
+          </g>
+          <line x1="398" y1="69" x2="458" y2="69" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="4 3"></line>
+          <g>
+            <rect x="464" y="40" width="150" height="58" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)"></rect>
+            <text x="480" y="64" font-size="12" font-weight="700" fill="var(--text-2)">assembleDebug</text>
+            <text x="480" y="84" font-size="10.8" fill="var(--muted)">无法到达</text>
+          </g>
+
+          <g>
+            <rect x="24" y="132" width="150" height="58" rx="8" fill="var(--surface)" stroke="var(--border-strong)"></rect>
+            <text x="40" y="156" font-size="12" font-weight="700" fill="var(--text)">模型文件</text>
+            <text x="40" y="176" font-size="10.8" fill="var(--text-2)">filesDir/sherpa</text>
+          </g>
+          <line x1="178" y1="161" x2="238" y2="161" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"></line>
+          <g>
+            <rect x="244" y="132" width="150" height="58" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"></rect>
+            <text x="260" y="156" font-size="12" font-weight="700" fill="var(--warn)">仅有叙述</text>
+            <text x="260" y="176" font-size="10.8" fill="var(--text-2)">无 MANIFEST/哈希表</text>
+          </g>
+
+          <g>
+            <rect x="464" y="132" width="352" height="58" rx="8" fill="var(--bad-soft)" stroke="var(--bad)" stroke-dasharray="5 4"></rect>
+            <text x="480" y="156" font-size="12" font-weight="700" fill="var(--bad)">测试写死本机路径</text>
+            <text x="480" y="176" font-size="10.8" fill="var(--text-2)">RealMeetingExportTest.kt:27 → File("P:/_zz_v03")</text>
+          </g>
+          <text x="24" y="216" font-size="11.4" fill="var(--muted)">结论：换机、换盘、清理 app/libs 任一项发生，"构建+回归"两条链同时断。</text>
+        </svg>
+      </div>
+      <figcaption><b>示意图。</b>断点用红色实心框表示"当前必断"，黄色表示"可用但不可审计"。补 AAR 需开发确认来源与哈希；<b>本文不联网补</b>。</figcaption>
+    </figure>
+    <div class="decision"><b>出口要求：</b>依赖 MANIFEST 至少含"文件名 / 字节数 / SHA-256 / 来源 URL / 许可"；测试绝对路径必须在出口报告"不能宣称"里列出，避免被当成跨机可用。</div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">6.3</span><h3>发布物白名单（摘要）</h3></div>
+    <div class="figbox scroll-x" style="padding:0;background:transparent;border:0">
+      <table class="tbl">
+        <thead><tr><th style="width:20%">包</th><th>必含</th><th style="width:28%">必不含</th></tr></thead>
+        <tbody>
+          <tr><td>APK</td><td>APK + <code>apk.sha256</code> + 版本说明（四段）</td><td>模型权重、调试注入、测试后缀包</td></tr>
+          <tr><td>模型资产包</td><td>ASR 四文件 + 标点模型 + 哈希 + 来源 + 许可 + 注入 SOP</td><td>原始下载压缩包、临时中转文件</td></tr>
+          <tr><td>源码快照</td><td>源码 + <code>contracts/</code> + <code>baseline/</code> + <code>tools/verify_*.py</code> + tag</td><td>根目录取证截图、<code>ui_*.xml</code>、logcat、<code>build/</code>、真实会议原文</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PART 8 ================= -->
+<section class="part" id="p7">
+  <div class="part-head"><span class="part-kicker">PART 8</span><h2>边界：六条不许动</h2></div>
+  <p class="part-intro">版本可以调、范围可以砍，这六条不能。任何一条要改，走提案，不走"顺手"。</p>
+
+  <div class="mod">
+    <div class="grid2">
+      <div class="card">
+        <h5>① 100% 纯离线 <span class="badge fact">事实</span></h5>
+        <p>无 <code>INTERNET</code> 权限（<span class="src">AndroidManifest.xml:5–23</span>）；禁任何网络/云端 SDK；HTML 导出禁外链、禁用本地 HTTP 服务替代 <code>FileProvider</code>。</p>
+      </div>
+      <div class="card">
+        <h5>② 采集源锁 VOICE_RECOGNITION</h5>
+        <p><span class="src">MicrophoneCaptureService.kt:131</span>；严禁改为 <code>VOICE_COMMUNICATION</code>；双独立前台服务 1001/1002 不合并（<span class="src">AndroidManifest.xml:52,57</span>）。</p>
+      </div>
+      <div class="card">
+        <h5>③ rawText 永久不可变</h5>
+        <p>纠错只改 <code>displayText</code>，并置 <code>isCorrected=1</code>；5-B 出口第 3 项已实测（<span class="src">HANDOFF.md:775</span>）。</p>
+      </div>
+      <div class="card">
+        <h5>④ 封板文件不动</h5>
+        <p><code>SummaryContract.kt</code>、<code>BriefingPanel.kt</code> 不在原型/规划阶段改；字段变更先提提案。可参照 §7.2 非破坏性扩字段先例（<span class="src">HANDOFF.md:739–743</span>；<code>StickyNoteBlock.label</code> 带默认值）。</p>
+      </div>
+      <div class="card">
+        <h5>⑤ 产品名「清听」</h5>
+        <p>显示名 <span class="src">strings.xml:3</span>；改名需走契约变更审批，不在版本规划内自行调整。</p>
+      </div>
+      <div class="card">
+        <h5>⑥ 根目录取证不是源码</h5>
+        <p><code>screen_*.png</code> / <code>shot_*.png</code> / <code>ui_*.xml</code> / <code>hearassist_logcat.txt</code> 只作历史参考：不据此改代码，也不清理。</p>
+      </div>
+    </div>
+    <div class="warnbox"><b>需要补一条流程红线：</b>契约/边界变更必须带四段——<b>卡点 / 契约影响 / 回归红线 / 可否回滚</b>（<span class="src">collab/协作规约-v1.0.md:48</span>）。Room 从 v2 走到 v3 这件事，正适合作为第一次演练。</div>
+  </div>
+</section>
+
+<!-- ================= PART 9 ================= -->
+<section class="part" id="p8">
+  <div class="part-head"><span class="part-kicker">PART 9</span><h2>待拍板与行动项（v2 重写）</h2></div>
+  <p class="part-intro">拍板项按"会不会卡住会中能力"排序；行动项按角色挂人，每项都写验收物。</p>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">9.1</span><h3>待拍板（7 项，前四项卡会中）</h3></div>
+    <div class="figbox scroll-x" style="padding:0;background:transparent;border:0">
+      <table class="tbl">
+        <thead><tr><th style="width:24%">事项</th><th style="width:34%">影响</th><th>建议 / 期限</th></tr></thead>
+        <tbody>
+          <tr><td><b>① 要不要端侧翻译</b></td><td>决定"国外客户会"是否成立；影响体积、延迟、许可与"离线"定义</td><td>建议做，先英→中；V0.5 前给结论，不落地</td></tr>
+          <tr><td><b>② 是否引入多语 ASR</b></td><td>替换还是并存；模型包体积与注入 SOP</td><td>建议 V1.0 再换，V0.5 只做英语质量评测</td></tr>
+          <tr><td><b>③ 双语字幕形态</b></td><td>原文+译文 / 仅译文 / 交替，直接影响 6 行容量与扫读</td><td>建议"原文上、译文下"双行，字号分档；V0.5 前定</td></tr>
+          <tr><td><b>④ 角色区分方案</b></td><td>手动切换 vs 声纹/双麦；涉及拾音硬件与契约</td><td>先手动（零成本），自动区分放 V1.0 评估</td></tr>
+          <tr><td><b>⑤ 双人拾音是否允许第二设备</b></td><td>"零网络"是否允许本地 P2P；配对与隐私</td><td>建议先明确"不做"，把边界写死，避免误期待</td></tr>
+          <tr><td><b>⑥ 字幕数据结构是否扩</b></td><td>加译文/角色标签会让 Room 再改表；Room 已到 v3</td><td>优先用会话态（不落库）；若要落库，先追认 v3 再提案</td></tr>
+          <tr><td><b>⑦ 会中"我方扩音"是否在范围内</b></td><td>决定要不要做对讲/放大通道；不做需在产品说明写清</td><td>建议不做，写明"本产品不放大我的声音"</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">9.2</span><h3>行动项（按角色）</h3></div>
+    <h4>产品原型（本角色）</h4>
+    <ul class="actions">
+      <li><div class="act"><b>会中任务验收脚本</b>10 句关键信息（时间/价格/数量/型号）复述表，中英各一版，作为 V0.5 出口。</div><span class="meta"><span class="who">V0.4.x 内</span><span class="who gray">验收：脚本 + 评分口径</span></span></li>
+      <li><div class="act"><b>双语字幕方案</b>三种形态各出一张示意的字号/行数/视线落点，交拍板。</div><span class="meta"><span class="who">V0.5 准入前</span><span class="who gray">验收：方案 + 拍板记录</span></span></li>
+      <li><div class="act"><b>角色切换交互</b>"我说/对方说"按钮的位置、状态与误触防护（管理态已有先例可复用）。</div><span class="meta"><span class="who">V0.5</span><span class="who gray">验收：交互稿 + 真机走查</span></span></li>
+      <li><div class="act"><b>版本出口模板</b>四段分账 + 五列验收表固化为模板，V0.4.x 产出第一份。</div><span class="meta"><span class="who">V0.4.x</span><span class="who gray">验收：模板 + 样例</span></span></li>
+    </ul>
+
+    <h4>安卓开发</h4>
+    <ul class="actions">
+      <li><div class="act"><b>依赖账本 + 构建恢复</b>补 AAR 与模型 MANIFEST，干净副本跑三件套。</div><span class="meta"><span class="who">V0.4.x 闸①②</span><span class="who gray">验收：MANIFEST + 构建绿</span></span></li>
+      <li><div class="act"><b>端到端延迟打点</b>从采集帧到 partial/final 显示各加时间戳，输出可统计日志（不改红线）。</div><span class="meta"><span class="who">V0.5</span><span class="who gray">验收：10 句中位延迟</span></span></li>
+      <li><div class="act"><b>英文链路评测</b>用英文样本查转写/标点/大小写/数字，列出可修项，不换模型。</div><span class="meta"><span class="who">V0.5</span><span class="who gray">验收：评测表 + 修复清单</span></span></li>
+      <li><div class="act"><b>字号档位</b>悬浮窗 30/36/42sp 与行数联动，保持高度锁定不跳。</div><span class="meta"><span class="who">V0.5</span><span class="who gray">验收：三档真机截图</span></span></li>
+      <li><div class="act"><b>翻译可行性评估</b>候选离线 NMT 的体积/延迟/许可，只出报告不落地。</div><span class="meta"><span class="who">V0.5 并行</span><span class="who gray">验收：评估报告（供拍板①）</span></span></li>
+      <li><div class="act"><b>语音改字接线</b>把 <code>SingleShotRecognizer</code> 接到修订页（会后用），补 mic 仲裁回归。</div><span class="meta"><span class="who">V0.5 末尾</span><span class="who gray">验收：改字成功 + 主会话不受影响</span></span></li>
+    </ul>
+
+    <h4>测试回归</h4>
+    <ul class="actions">
+      <li><div class="act"><b>会中基线四件套</b>延迟、可读距离、英文照抄正确率、电量曲线，各出一份原始记录。</div><span class="meta"><span class="who">V0.4.x 闸⑤</span><span class="who gray">验收：基线报告</span></span></li>
+      <li><div class="act"><b>嘈杂/远场回放集</b>餐厅、展会、2 m 侧向各 10 条，形成可复跑回归。</div><span class="meta"><span class="who">V0.6 准入前</span><span class="who gray">验收：回放集 + 退化报告</span></span></li>
+      <li><div class="act"><b>负向用例固化</b>飞行模式、rawText 不可变、三条 grep、HTML 注入，每版必跑。</div><span class="meta"><span class="who">V0.5 起</span><span class="who gray">验收：跑一次并归档</span></span></li>
+      <li><div class="act"><b>长会记录规范</b>60 分钟连续会的采样点、指标与证据归档格式。</div><span class="meta"><span class="who">V0.6</span><span class="who gray">验收：时间序列证据</span></span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================= PART CLOSING ================= -->
+<section class="part" id="p9">
+  <div class="part-head"><span class="part-kicker">收口</span><h2>一句话与索引</h2></div>
+  <div class="mod">
+    <p style="font-size:15.2px"><b>CVPro 那份材料最值钱的不是"修了 CORS 和 XSS"，而是"把没做到的写清楚、把判断口径拆开、把证据留成可复跑的东西"。</b>HearAssist 的过程纪律已经够严，缺的是把这套纪律变成"版本出口的格式"。</p>
+    <div class="insight"><b>下一步只有一件事：</b>先把 V0.4.x 的五道闸过掉——补依赖账本、恢复可复现构建、巡检四处漂移、给半成品编号、量一次会中基线（延迟/可读/英文/电量）。在这五件事完成前，不建议开 V0.5 的任何功能棒，因为"改得对不对"没有尺子。</div>
+  </div>
+
+  <div class="mod">
+    <div class="mod-h"><span class="idx">附</span><h3>事实索引（本文引用的文件:行号）</h3></div>
+    <div class="grid2">
+      <div class="card">
+        <h5>版本与构建</h5>
+        <ul>
+          <li><span class="src">app/build.gradle.kts:17–18</span> 版本基线</li>
+          <li><span class="src">app/build.gradle.kts:30–31</span> debug <code>.dev</code> 隔离</li>
+          <li><span class="src">app/build.gradle.kts:53</span> AAR 引用（文件缺失）</li>
+          <li><span class="src">app/build.gradle.kts:63</span> Room 旧注释</li>
+          <li><span class="src">RealMeetingExportTest.kt:27</span> 写死 P:/_zz_v03</li>
+          <li><span class="src">AppDatabase.kt:24,53–59</span> Room v3 与迁移</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h5>文档与契约</h5>
+        <ul>
+          <li><span class="src">HANDOFF.md:45–57</span> 版本状态表（已滞后）</li>
+          <li><span class="src">HANDOFF.md:644–658</span> §6.2 十项半成品</li>
+          <li><span class="src">HANDOFF.md:693–701</span> §6.4 推进顺序</li>
+          <li><span class="src">HANDOFF.md:716–762</span> 板块七锚点</li>
+          <li><span class="src">HANDOFF.md:739–743</span> 兼容扩字段先例</li>
+          <li><span class="src">README.md:3</span> / <span class="src">README.md:130</span> 漂移与换机记录</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h5>红线与实现</h5>
+        <ul>
+          <li><span class="src">AndroidManifest.xml:5–23,52,57</span> 权限与双服务</li>
+          <li><span class="src">MicrophoneCaptureService.kt:131</span> VOICE_RECOGNITION</li>
+          <li><span class="src">AudioPlaybackService.kt:46</span> 禁用通话模式</li>
+          <li><span class="src">SessionDetailScreen.kt:111,268–275</span> 人工版优先 / WebView 关 JS</li>
+          <li><span class="src">ReportComposer.kt:263</span> 输出转义</li>
+          <li><span class="src">strings.xml:3</span> 产品名</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h5>会中场景</h5>
+        <ul>
+          <li><span class="src">README.md:24,118</span> 中英双语模型 / 英语实测</li>
+          <li><span class="src">MicrophoneCaptureService.kt:160–169</span> 内置麦 / 阻断 SCO</li>
+          <li><span class="src">MicrophoneCaptureService.kt:233–237</span> ASR 吃原始 PCM</li>
+          <li><span class="src">CaptionEngine.kt:62,216</span> chunk 0.16s / final 1.2s</li>
+          <li><span class="src">CaptionOverlay.kt:41,49,63</span> 30sp / 6 行 / 锁高</li>
+          <li><span class="src">SingleShotRecognizer.kt</span> 引擎在位、无调用方</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h5>证据与基线</h5>
+        <ul>
+          <li><span class="src">evidence_5b1/README.md:5,12–20</span> 同包证明与 7 参数</li>
+          <li><span class="src">evidence_5b1p/README.md:9–11</span> 程序化像素门禁</li>
+          <li><span class="src">CONTRACT_PREFIX_FROZEN_v0.4.md:2,9</span> 语料与授 tag 条件</li>
+          <li><span class="src">collab/协作规约-v1.0.md:48</span> 四段式输出</li>
+          <li><span class="src">基线包</span> <code>baseline/grey_army_v1–v4</code></li>
+        </ul>
+      </div>
+    </div>
+    <p class="sub" style="margin-top:12px">未标行号的条目为目录级或统计级事实（如 <code>app/libs/</code> 为空、131 个 <code>@Test</code>），已在前文对应位置注明。</p>
+  </div>
+</section>
+
+<footer>
+  <p><b>文档声明：</b>本文为版本规划与评审建议，未修改仓库任何源码、配置或契约，未提交 Git，未联网补齐依赖。所有构建类结论为静态核对结果，需在具备 Android SDK 与 AAR 的机器上复验。</p>
+  <p><b>示意图说明：</b>全文图形均为定制 SVG 示意图，用于表达结构与关系，非实拍照片、非统计数据图表；图中比例与线段不对应真实测量值。</p>
+  <p>HearAssist（清听）· 版本规划与评审 v2 · 2026-12-26 · 产品原型 ｜ v1 保留未覆盖</p>
+</footer>
+
+</div>
+</body>
+</html>
