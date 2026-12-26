@@ -1,0 +1,1678 @@
+<!DOCTYPE html><html lang="zh-CN" data-recap-state="ok"><head><script>(function (measureRoot) {
+  var RESIZE = 'voice-recorder:resize';
+  var MEASURE = 'voice-recorder:measure';
+  var SCROLL = 'voice-recorder:scroll';
+  var STATE_ATTRIBUTE = 'data-recap-state';
+  var DEFAULT_STATE = 'ok';
+  var MEASURE_FALLBACK_DELAY = 120;
+  var pending = false;
+  var pendingTimer = null;
+  var lastHeight = 0;
+  var lastBackgroundColor;
+  var lastViewportHeight = window.innerHeight;
+  var expanding = 0;
+  var raf = window.requestAnimationFrame
+    || window.webkitRequestAnimationFrame
+    || function (callback) { return setTimeout(callback, 16); };
+
+  function readState() {
+    try {
+      return document.documentElement.getAttribute(STATE_ATTRIBUTE) || DEFAULT_STATE;
+    } catch (error) {
+      return DEFAULT_STATE;
+    }
+  }
+
+  function isBlankColor(color) {
+    return !color || color === 'transparent' || /^rgba\([^)]*,\s*0\s*\)$/.test(color);
+  }
+
+  function readBackgroundColor() {
+    try {
+      var elements = [document.body, document.documentElement];
+      for (var i = 0; i < elements.length; i += 1) {
+        if (!elements[i]) continue;
+        var color = getComputedStyle(elements[i]).backgroundColor;
+        if (isBlankColor(color)) continue;
+        // 半透明色无法直接作为外层底色，交给现有主题默认色兜底。
+        if (/^rgba\(/.test(color) && !/,\s*1\s*\)$/.test(color)) return '';
+        return color;
+      }
+    } catch (error) {
+      // 取色失败不影响高度同步。
+    }
+    return '';
+  }
+
+  function measure() {
+    pending = false;
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+    var body = document.body;
+    if (!body) return;
+    var style = getComputedStyle(body);
+    var height = Math.ceil(Math.max(body.scrollHeight, body.offsetHeight)
+      + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0));
+    // 纪要只量 body。html 的百分比高度会跟随 iframe，叠加内边距后会反复撑高。
+    if (measureRoot) {
+      // 图文网页还要包含折叠到 body 外的首尾边距和小数像素。
+      var root = document.documentElement;
+      var rootHeight = root.getBoundingClientRect ? root.getBoundingClientRect().height : root.offsetHeight;
+      height = Math.max(height, Math.ceil(rootHeight || 0));
+      // 例如 100vh 封面后还有正文，iframe 每次扩高都会让封面再变高。
+      var resizedByParent = window.innerHeight !== lastViewportHeight && window.innerHeight === lastHeight;
+      lastViewportHeight = window.innerHeight;
+      expanding = resizedByParent && height > lastHeight ? expanding + 1 : 0;
+    }
+    var backgroundColor = readBackgroundColor();
+    if (height <= 0 || (height === lastHeight && backgroundColor === lastBackgroundColor)) return;
+    lastHeight = height;
+    lastBackgroundColor = backgroundColor;
+    var layout = {
+      type: RESIZE,
+      height: height,
+      backgroundColor: backgroundColor,
+      state: readState(),
+    };
+    if (expanding >= 2) layout.useViewportHeight = true;
+    window.parent.postMessage(layout, '*');
+  }
+
+  function reportHeight() {
+    if (pending) return;
+    pending = true;
+    // rAF 在后台标签或被节流时可能长期不触发，用定时器兜底解锁，避免闩锁永久卡住。
+    pendingTimer = setTimeout(measure, MEASURE_FALLBACK_DELAY);
+    raf(measure);
+  }
+
+  window.addEventListener('message', function (event) {
+    if (event.source !== window.parent || !event.data || event.data.type !== MEASURE) return;
+    lastHeight = 0;
+    reportHeight();
+  });
+
+  function scrollToAnchor(hash) {
+    if (window.parent === window || !hash || hash.charAt(0) !== '#') return;
+    // 保留原生导航，直接读取浏览器选中的目标；ID 编码、旧式 name 和 :target 语义均由浏览器处理。
+    var target = document.querySelector(':target');
+    if (!target) {
+      var name = hash.slice(1);
+      try { name = decodeURIComponent(name); } catch (error) { /* 保留非标准编码的 ID。 */ }
+      if (name && name.toLowerCase() !== 'top') return;
+    }
+    if (target && !target.getClientRects().length) return;
+    // :target 或正文 hashchange 处理可能展开内容，先同步高度，避免父页按旧高度截断坐标。
+    measure();
+    // 使用正文文档坐标：原生导航可能先滚动旧尺寸的 iframe，全文扩高后内部滚动会归零。
+    var top = target ? target.getBoundingClientRect().top + (window.pageYOffset || 0) : 0;
+    if (target) top -= parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+    if (!isFinite(top)) return;
+    window.parent.postMessage({ type: SCROLL, top: Math.max(0, top) }, '*');
+  }
+
+  if (document.addEventListener) {
+    document.addEventListener('click', function (event) {
+      if (event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var link = event.target;
+      while (link && (!link.tagName || link.tagName.toLowerCase() !== 'a')) link = link.parentNode;
+      if (!link || window.parent === window) return;
+      var previousURL = window.location.href;
+      // 捕获阶段只观察。等正文的 document/window 委托及默认动作完成后再检查是否被取消。
+      setTimeout(function () {
+        if (event.defaultPrevented || window.location.href !== previousURL || link.hasAttribute('download')) return;
+        var base = document.querySelector('base[target]');
+        var target = link.getAttribute('target') || (base && base.getAttribute('target'));
+        if (target && target.toLowerCase() !== '_self') return;
+        var href = link.href;
+        if (typeof href !== 'string' || href !== previousURL) return;
+        var separator = href.indexOf('#');
+        // 只补同一 URL 的重复点击；新的 fragment 由原生导航和 hashchange 处理。
+        if (separator >= 0) scrollToAnchor(href.slice(separator));
+      }, 0);
+    }, true);
+  }
+  window.addEventListener('hashchange', function () {
+    var href = window.location.href;
+    setTimeout(function () {
+      if (window.location.href !== href) return;
+      var separator = href.indexOf('#');
+      // location.hash 无法区分没有 fragment 和空 #；前者保留浏览器的历史位置恢复。
+      if (separator >= 0) scrollToAnchor(href.slice(separator));
+    }, 0);
+  });
+
+  function watchImages() {
+    var images = document.images || [];
+    for (var i = 0; i < images.length; i += 1) {
+      if (images[i].complete || !images[i].addEventListener) continue;
+      images[i].addEventListener('load', reportHeight);
+      images[i].addEventListener('error', reportHeight);
+    }
+  }
+
+  function observe() {
+    if (window.ResizeObserver) {
+      var sizeObserver = new ResizeObserver(reportHeight);
+      sizeObserver.observe(document.documentElement);
+      if (document.body) sizeObserver.observe(document.body);
+    }
+    if (window.MutationObserver) {
+      // 子树变化也要观察：未标注宽高的图片和异步样式都会改变正文高度。
+      new MutationObserver(reportHeight).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme'],
+        childList: true,
+        subtree: true,
+      });
+    }
+    if (window.matchMedia) {
+      var theme = window.matchMedia('(prefers-color-scheme: dark)');
+      if (theme.addEventListener) theme.addEventListener('change', reportHeight);
+      else if (theme.addListener) theme.addListener(reportHeight);
+    }
+    watchImages();
+    reportHeight();
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      document.fonts.ready.then(reportHeight);
+    }
+  }
+
+  if (document.readyState === 'loading' && document.addEventListener) {
+    document.addEventListener('DOMContentLoaded', observe);
+  } else {
+    observe();
+  }
+  window.addEventListener('load', reportHeight);
+  window.addEventListener('resize', reportHeight);
+})(false);</script>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<meta name="content-status" content="substantive">
+
+<title>多功能园林机与新品评审纪要</title>
+
+<meta name="artifact-kind" content="mixed">
+
+<style>
+
+:root{
+
+  --theme-font:"PingFang SC","Microsoft YaHei","Noto Sans SC",-apple-system,sans-serif;
+
+  --page-bg:#eef0f3; --surface:#ffffff; --surface-2:#f5f6f8;
+
+  --text:#1c2430; --text-2:#5b6674; --muted:#98a1ad;
+
+  --accent:#d95d13; --accent-soft:rgba(217,93,19,.10);
+
+  --border:#dde2e9; --border-strong:#c9d1da;
+
+  --ink:#2a3546;
+
+  --ok:#177a4c; --ok-soft:rgba(23,122,76,.12);
+
+  --bad:#b3372f; --bad-soft:rgba(179,55,47,.10);
+
+  --warn:#9a6b00; --warn-soft:rgba(154,107,0,.12);
+
+  --radius:14px;
+
+  color-scheme:light dark;
+
+}
+
+@media (prefers-color-scheme: dark){
+
+  :root{
+
+    --page-bg:#12151a; --surface:#1b2027; --surface-2:#222831;
+
+    --text:#e8ecf2; --text-2:#a8b2c0; --muted:#6d7787;
+
+    --accent:#f5872f; --accent-soft:rgba(245,135,47,.14);
+
+    --border:#2b323c; --border-strong:#3a4250;
+
+    --ink:#c6cfdb;
+
+    --ok:#4cc28a; --ok-soft:rgba(76,194,138,.14);
+
+    --bad:#ef7b70; --bad-soft:rgba(239,123,112,.13);
+
+    --warn:#e0a44a; --warn-soft:rgba(224,164,74,.13);
+
+  }
+
+}
+
+*{box-sizing:border-box}
+
+html,body{margin:0;background-color:var(--page-bg)}
+
+body{font-family:var(--theme-font);color:var(--text);line-height:1.75;font-size:15px;-webkit-font-smoothing:antialiased}
+
+.wrap{max-width:880px;margin:0 auto;padding:26px 18px 70px}
+
+.topbar{height:5px;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-soft));margin-bottom:24px}
+
+.tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.14em;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:3px 12px}
+
+h1{font-size:clamp(24px,5vw,31px);margin:12px 0 6px;letter-spacing:.02em}
+
+.subtitle{color:var(--text-2);font-size:13.5px;margin:0 0 12px}
+
+.lede{font-size:14.5px;color:var(--text);margin:0 0 4px}
+
+.part{margin-top:46px}
+
+.part-head{display:flex;align-items:baseline;gap:12px;padding-bottom:10px;border-bottom:2px solid var(--border)}
+
+.part-kicker{font-size:11.5px;font-weight:800;letter-spacing:.2em;color:var(--accent);white-space:nowrap}
+
+.part-head h2{margin:0;font-size:20.5px;font-weight:700}
+
+.part-intro{font-size:13.5px;color:var(--text-2);margin:10px 2px 0}
+
+.mod{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px 22px;margin-top:16px}
+
+.mod-h{display:flex;align-items:baseline;gap:10px;margin:0 0 8px}
+
+.mod-h .idx{font-size:12px;font-weight:800;color:var(--accent);letter-spacing:.05em}
+
+.mod-h h3{margin:0;font-size:17px;font-weight:700}
+
+.mod p{margin:7px 0;font-size:14.2px}
+
+.sub{color:var(--text-2);font-size:13.4px}
+
+b.kw{color:var(--accent)}
+
+ul.feat{list-style:none;margin:10px 0 4px;padding:0}
+
+ul.feat li{position:relative;padding:4px 0 4px 17px;font-size:14.2px}
+
+ul.feat li::before{content:"";position:absolute;left:2px;top:.85em;width:6px;height:6px;border-radius:2px;background:var(--accent)}
+
+ul.feat li .sub{font-size:13px}
+
+figure{margin:14px 0 4px}
+
+.figbox{background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:16px}
+
+figcaption{font-size:12.5px;color:var(--muted);margin-top:9px;line-height:1.65}
+
+svg{display:block}
+
+.ov{display:flex;gap:22px;align-items:flex-start}
+
+.ov-svg{flex:0 0 225px}
+
+.ov-svg svg{width:100%;height:auto;margin:0 auto}
+
+.ov-legend{flex:1;min-width:0}
+
+ol.ovl{list-style:none;margin:0;padding:0}
+
+ol.ovl li{position:relative;padding:6px 0 6px 34px;font-size:13.8px;border-bottom:1px dashed var(--border)}
+
+ol.ovl li:last-child{border-bottom:0}
+
+ol.ovl i{position:absolute;left:0;top:9px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-style:normal;font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:center}
+
+@media(max-width:640px){.ov{flex-direction:column}.ov-svg{flex:none;width:min(225px,72%);margin:0 auto}}
+
+.duo{display:flex;gap:18px}
+
+.duo-col{flex:1;min-width:0}
+
+.duo-title{font-size:13px;font-weight:700;color:var(--text-2);margin-bottom:10px;letter-spacing:.05em}
+
+@media(max-width:640px){.duo{flex-direction:column}}
+
+.bar-row{display:flex;align-items:center;gap:10px;margin:8px 0}
+
+.bar-tag{flex:0 0 34px;font-size:12px;color:var(--muted);font-weight:600}
+
+.bar{flex:1;height:30px;border-radius:8px;background:var(--bad-soft);border:1px solid var(--bad);display:flex;align-items:center;padding:0 10px;font-size:12.5px;font-weight:700;color:var(--bad)}
+
+.steps{flex:1;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+.steps span{border:1px solid var(--border-strong);background:var(--surface);border-radius:8px;padding:3px 9px;font-size:12.5px;font-weight:600}
+
+.steps em{font-style:normal;color:var(--muted);font-size:12px}
+
+.duo-note{font-size:12.8px;color:var(--text-2);margin:10px 0 0;line-height:1.65}
+
+.mini2{display:flex;gap:12px}
+
+.mini{flex:1;min-width:0;text-align:center}
+
+.mini svg{width:100%;height:auto;margin:0 auto}
+
+.mini-cap{display:block;font-size:12.2px;color:var(--text-2);margin-top:6px;line-height:1.5}
+
+.mini-cap s{color:var(--bad);text-decoration-color:var(--bad)}
+
+.hd{display:flex;gap:20px;align-items:center}
+
+.hd-stage{flex:0 0 250px;touch-action:none;user-select:none;-webkit-user-select:none}
+
+.hd-stage.is-free{cursor:grabbing}
+
+.hd-stage svg{width:100%;height:auto}
+
+.hd-panel{flex:1;min-width:0}
+
+.btn-main{display:block;width:100%;padding:12px 14px;border:none;border-radius:10px;background:var(--accent);color:#fff;font-size:14.5px;font-weight:700;font-family:inherit;cursor:pointer;transition:filter .15s}
+
+.btn-main:hover{filter:brightness(.94)}
+
+.hd-gears{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+
+.gear-chip{border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+
+.gear-chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
+
+.gear-chip:disabled{opacity:.4;cursor:default}
+
+.hd-gearnote{font-size:11.5px;color:var(--muted)}
+
+.hd-read{margin-top:12px;font-size:13px;color:var(--text-2);background:var(--surface);border:1px dashed var(--border-strong);border-radius:10px;padding:9px 12px}
+
+.demo-notes{margin-top:14px}
+
+.demo-notes li{font-size:13.2px;color:var(--text-2)}
+
+@media(max-width:640px){.hd{flex-direction:column}.hd-stage{flex:none;width:min(250px,82%)}}
+
+.cr-wrap{max-width:340px}
+
+.cr-track{position:relative;display:block;width:100%;height:50px;border-radius:999px;border:1px solid var(--border-strong);background:var(--surface);cursor:pointer;padding:0;font-family:inherit}
+
+.cr-knob{position:absolute;left:5px;top:5px;bottom:5px;width:calc(50% - 10px);border-radius:999px;background:var(--muted);transition:transform .22s ease,background .22s ease}
+
+.cr-track.on .cr-knob{transform:translateX(calc(100% + 10px));background:var(--accent)}
+
+.cr-opt{position:absolute;top:50%;transform:translateY(-50%);font-size:13px;font-weight:700;color:var(--text-2);pointer-events:none;z-index:1;transition:color .2s}
+
+.cr-track:not(.on) .cr-opt.l{color:#fff}
+
+.cr-track.on .cr-opt.r{color:#fff}
+
+.cr-opt.l{left:20px}.cr-opt.r{right:20px}
+
+.cr-desc{margin-top:12px;font-size:13.2px;color:var(--text-2);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 13px}
+
+.decision{margin-top:14px;padding:11px 14px;border:1px solid var(--border-strong);border-left:3px solid var(--accent);border-radius:10px;background:var(--surface);font-size:13.4px}
+
+.insight{margin-top:14px;padding:11px 15px;background:var(--accent-soft);border-left:3px solid var(--accent);border-radius:0 10px 10px 0;font-size:13.4px;color:var(--text-2)}
+
+.insight b{color:var(--text)}
+
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+@media(max-width:640px){.grid3{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
+
+.mcard,.bcard{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+
+.mcard h5{margin:0 0 5px;font-size:13.5px;font-weight:800}
+
+.mcard p{margin:0;font-size:12.8px;color:var(--text-2);line-height:1.65}
+
+.note-strip{margin-top:12px;padding:10px 13px;border:1px dashed var(--warn);border-radius:10px;font-size:13px;background:var(--warn-soft)}
+
+.bcard ul{list-style:none;margin:0;padding:0}
+
+.bcard li{position:relative;padding:3px 0 3px 16px;font-size:12.8px;color:var(--text-2);line-height:1.6}
+
+.bcard li::before{content:"";position:absolute;left:0;top:.72em;width:7px;height:7px;border-radius:50%;background:var(--muted)}
+
+.bcard li.ok-li::before{background:var(--ok)}
+
+.bcard li.warn-li::before{background:var(--warn)}
+
+.bcard li.bad-li::before{background:var(--bad)}
+
+.flow{display:flex;align-items:stretch;gap:10px}
+
+.fstep{flex:1;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px}
+
+.fstep .chip{margin-bottom:8px}
+
+.fstep p{margin:0;font-size:12.9px;color:var(--text-2);line-height:1.65}
+
+.farrow{align-self:center;color:var(--muted);font-size:18px;font-weight:700;flex:0 0 auto}
+
+@media(max-width:680px){.flow{flex-direction:column}.farrow{transform:rotate(90deg);align-self:center}}
+
+.chip{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 10px;border-radius:999px;white-space:nowrap}
+
+.chip.ok{color:var(--ok);background:var(--ok-soft)}
+
+.chip.bad{color:var(--bad);background:var(--bad-soft)}
+
+.chip.warn{color:var(--warn);background:var(--warn-soft)}
+
+.chip.neutral{color:var(--text-2);background:var(--surface-2);border:1px solid var(--border)}
+
+.chip.acc{color:#fff;background:var(--accent)}
+
+ul.road{list-style:none;margin:0;padding:0}
+
+ul.road li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px dashed var(--border);font-size:13.6px}
+
+ul.road li:last-child{border-bottom:0}
+
+ul.road li>div{flex:1;min-width:0}
+
+ul.road .chip{flex:0 0 auto;margin-top:2px}
+
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+
+.tbl th{text-align:left;font-size:12px;color:var(--text-2);font-weight:600;border-bottom:1px solid var(--border-strong);padding:8px 10px;white-space:nowrap}
+
+.tbl td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+
+.tbl tr:last-child td{border-bottom:0}
+
+.scroll-x{overflow-x:auto;-webkit-overflow-scrolling:touch}
+
+ul.actions{list-style:none;margin:6px 0 0;padding:0}
+
+ul.actions li{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;padding:12px 2px;border-bottom:1px dashed var(--border);flex-wrap:wrap}
+
+ul.actions li:last-child{border-bottom:0}
+
+.act{flex:1 1 320px;min-width:0;font-size:14px}
+
+.act b{color:var(--accent);margin-right:6px}
+
+.meta{display:flex;gap:6px;flex-wrap:wrap}
+
+.who{display:inline-block;font-size:11.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:2px 10px;white-space:nowrap}
+
+</style>
+
+<style id="recording-agent-mobile-safety">
+/* Component-name-agnostic mobile safety net.
+   Structural guarantees are expressed against CSS Grid/Flex behaviour and
+   generic attribute hooks rather than a fixed class vocabulary, so generating
+   models may invent component names freely for any recording type. */
+*, *::before, *::after { box-sizing: border-box; }
+html { width: 100%; min-width: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { width: 100%; min-width: 0; margin: 0; overflow-wrap: break-word; }
+main, header, footer, nav, section, article, aside, figure, div, ul, ol, li, dl, dd, details { min-width: 0; }
+img, picture, video, canvas, svg { display: block; max-width: 100%; height: auto; }
+pre, code, kbd, samp { max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+h1, h2, h3, h4, h5, h6, p, li, td, th, dt, dd, blockquote, figcaption { overflow-wrap: anywhere; }
+input, textarea, select, button { max-width: 100%; font: inherit; }
+/* Any table gets a scroll container by intent or by generic hook. */
+.table-scroll, .table-wrap, .matrix-wrap, [data-table-scroll], [data-scroll-x] {
+  max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+}
+.table-scroll > table, .table-wrap > table, .matrix-wrap > table,
+[data-table-scroll] > table, [data-scroll-x] > table { margin: 0; }
+/* Numbered step rows: keep body copy out of the counter track. */
+.step-item, [data-step-item] { grid-template-columns: 32px minmax(0, 1fr) !important; }
+.step-item::before, [data-step-item]::before { grid-column: 1 !important; grid-row: 1 !important; }
+.step-item > :empty, [data-step-item] > :empty { display: none !important; }
+.step-item > *, [data-step-item] > * { grid-column: 2 !important; min-width: 0 !important; }
+.data-value, .metric-value, [data-value] { max-width: 100%; font-variant-numeric: tabular-nums; }
+/* A single surviving child of ANY grid spans the full row. Applied to every
+   element that declares a grid, so unknown component names are covered too. */
+[class*="grid"] > :only-child,
+[class*="board"] > :only-child,
+[class*="cluster"] > :only-child,
+[class*="row"] > :only-child,
+[class*="split"] > :only-child,
+[class*="cols"] > :only-child,
+[class*="columns"] > :only-child,
+[class*="layout"] > :only-child,
+[class*="panel"] > :only-child,
+[data-grid] > :only-child,
+[data-cols] > :only-child {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+}
+@media (max-width: 600px) {
+  body { font-size: 14.5px !important; line-height: 1.62 !important; }
+  :where(body > main, body > .report-shell, body > .report, body > .container, body > [data-shell]) {
+    width: calc(100% - 40px) !important;
+    max-width: 100% !important;
+    margin-inline: auto !important;
+  }
+  h1 { font-size: 29px !important; line-height: 1.22 !important; letter-spacing: 0 !important; }
+  h2 { font-size: 22px !important; line-height: 1.3 !important; letter-spacing: 0 !important; }
+  h3 { font-size: 16px !important; line-height: 1.42 !important; letter-spacing: 0 !important; }
+  /* Generic collapse: every multi-column grid becomes single column unless it
+     explicitly opts into staying paired (data-keep-columns) or is a table. */
+  [class*="grid"]:not([data-keep-columns]),
+  [class*="board"]:not([data-keep-columns]),
+  [class*="split"]:not([data-keep-columns]),
+  [class*="cols"]:not([data-keep-columns]),
+  [class*="columns"]:not([data-keep-columns]),
+  [class*="layout"]:not([data-keep-columns]),
+  [data-grid]:not([data-keep-columns]) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  /* Compact numeric clusters may stay two-up, but a trailing odd card must
+     span both columns so no empty half-row is left on narrow screens. */
+  [data-keep-columns] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  [data-keep-columns] > :last-child:nth-child(odd) { grid-column: 1 / -1 !important; }
+  [data-span-all], [data-value-kind="formula"], [data-value-kind="range"] { grid-column: 1 / -1 !important; }
+  /* Horizontal flows become vertical. */
+  [class*="flow"], [class*="chain"], [class*="timeline"] { flex-direction: column !important; }
+  [class*="arrow"] { transform: rotate(90deg); min-height: 16px !important; }
+  table { font-size: 12.5px; }
+  th, td { padding: 9px 8px !important; }
+  nav { max-width: 100%; }
+  nav[data-scrollable] { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; }
+  button, summary, [role="button"] { min-width: 44px; min-height: 44px; }
+  nav a { display: inline-flex; min-width: 44px; min-height: 44px; padding: 6px 10px !important; align-items: center; justify-content: center; font-size: 12.5px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+</style>
+<style id="recording-agent-first-viewport-safety">
+body > :first-child { margin-top: 0 !important; }
+:where(body, body > main, [class*="shell"], [class*="container"]) > :where(
+  [class*="hero"], [class*="cover"], [data-hero]
+):first-child {
+  min-height: auto !important;
+  max-height: none !important;
+  margin-top: 0 !important;
+  padding-top: min(40px, 8vw) !important;
+}
+@media (max-width: 600px) {
+  :where(body, body > main, [class*="shell"], [class*="container"]) > :where(
+    [class*="hero"], [class*="cover"], [data-hero]
+  ):first-child { padding-top: 20px !important; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="wrap">
+
+  <div class="topbar"></div>
+
+  <span class="tag">产品评审纪要</span>
+
+  <h1>多功能园林机与新品评审纪要</h1>
+
+  <p class="subtitle">结构定案 · 延伸用途边界 · 16寸链锯策略 · 新品管线 · 欧洲渠道</p>
+
+  <p class="lede">一场工厂侧产品评审：方总带来整机方案与一批新品线索，与张总、曹林、张工、覃工等逐台过结构、定价与市场。主角是一台多功能园林机（打草、扫雪及延伸品类共用机身），第一代市场已有人做完（宁波、三丰），这轮把差异点落到<b class="kw">“更专业”</b>。</p>
+
+
+
+  <!-- ================= PART 1 ================= -->
+
+  <section class="part">
+
+    <div class="part-head"><span class="part-kicker">PART 1</span><h2>多功能园林机：结构定案</h2></div>
+
+
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">1.1</span><h3>整机结构与五处关键改动</h3></div>
+
+      <figure data-visual-id="machine-structure-overview" data-visual-title="整机结构与五处关键改动" data-visual-type="结构示意图" data-visual-relation="头部二合一、把手加长换向、电池内藏下移重心、杆件可伸缩、护罩爪抱后置双侧导向轮" data-visual-source="后面低形把手要加长……电池包藏在里面，重心靠下面一点；底下80左右……形成爪子往外延抱住轮子">
+
+        <div class="figbox">
+
+          <div class="ov">
+
+            <div class="ov-svg">
+
+              <svg viewBox="0 0 280 460" role="img" aria-label="整机结构示意">
+
+                <g stroke="var(--muted)" stroke-width="3" stroke-linecap="round" opacity=".65">
+
+                  <line x1="118" y1="402" x2="114" y2="416"></line>
+
+                  <line x1="148" y1="406" x2="148" y2="420"></line>
+
+                  <line x1="178" y1="402" x2="182" y2="416"></line>
+
+                </g>
+
+                <rect x="100" y="28" width="100" height="88" rx="16" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.5"></rect>
+
+                <line x1="100" y1="54" x2="200" y2="54" stroke="var(--ink)" stroke-width="2"></line>
+
+                <rect x="139" y="47" width="22" height="7" rx="3.5" fill="var(--ink)"></rect>
+
+                <rect x="115" y="76" width="70" height="30" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"></rect>
+
+                <line x1="138" y1="76" x2="138" y2="106" stroke="var(--accent)" stroke-width="1.5"></line>
+
+                <line x1="161" y1="76" x2="161" y2="106" stroke="var(--accent)" stroke-width="1.5"></line>
+
+                <line x1="150" y1="116" x2="150" y2="222" stroke="var(--ink)" stroke-width="11" stroke-linecap="round"></line>
+
+                <rect x="133" y="214" width="34" height="24" rx="7" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.5"></rect>
+
+                <line x1="150" y1="238" x2="150" y2="320" stroke="var(--ink)" stroke-width="11" stroke-linecap="round"></line>
+
+                <path d="M 148 150 C 92 160 92 206 148 214" fill="none" stroke="var(--ink)" stroke-width="10" stroke-linecap="round"></path>
+
+                <circle cx="150" cy="345" r="28" fill="var(--surface)" stroke="var(--ink)" stroke-width="3"></circle>
+
+                <circle cx="150" cy="345" r="10" fill="none" stroke="var(--accent)" stroke-width="3"></circle>
+
+                <path d="M 96 362 Q 150 414 212 366" fill="none" stroke="var(--ink)" stroke-width="8" stroke-linecap="round"></path>
+
+                <line x1="198" y1="380" x2="216" y2="386" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"></line>
+
+                <line x1="176" y1="392" x2="210" y2="390" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"></line>
+
+                <circle cx="230" cy="398" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="5"></circle>
+
+                <circle cx="266" cy="398" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="5"></circle>
+
+                <circle cx="230" cy="398" r="3.5" fill="var(--ink)"></circle><circle cx="266" cy="398" r="3.5" fill="var(--ink)"></circle>
+
+                <g>
+
+                  <line x1="100" y1="318" x2="128" y2="332" stroke="var(--muted)" stroke-width="1.5"></line>
+
+                  <circle cx="92" cy="314" r="13" fill="var(--accent)"></circle><text x="92" y="319" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+
+                  <line x1="93" y1="182" x2="116" y2="182" stroke="var(--muted)" stroke-width="1.5"></line>
+
+                  <circle cx="80" cy="182" r="13" fill="var(--accent)"></circle><text x="80" y="187" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+
+                  <line x1="220" y1="90" x2="187" y2="90" stroke="var(--muted)" stroke-width="1.5"></line>
+
+                  <circle cx="233" cy="90" r="13" fill="var(--accent)"></circle><text x="233" y="95" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+
+                  <line x1="100" y1="226" x2="132" y2="226" stroke="var(--muted)" stroke-width="1.5"></line>
+
+                  <circle cx="86" cy="226" r="13" fill="var(--accent)"></circle><text x="86" y="231" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+
+                  <line x1="250" y1="427" x2="245" y2="414" stroke="var(--muted)" stroke-width="1.5"></line>
+
+                  <circle cx="251" cy="439" r="13" fill="var(--accent)"></circle><text x="251" y="444" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">5</text>
+
+                </g>
+
+              </svg>
+
+            </div>
+
+            <div class="ov-legend">
+
+              <ol class="ovl">
+
+                <li><i>1</i>头部角度<b class="kw">二合一</b>：锁定分档 + 按下全自由（单平面、有限位）</li>
+
+                <li><i>2</i>D形把手<b class="kw">加长约4cm</b>；换向三档180°；按钮加大带弹性、做双边</li>
+
+                <li><i>3</i>电池包<b class="kw">内藏机身</b>——重心更靠下（原为后部外挂）</li>
+
+                <li><i>4</i>杆件<b class="kw">可伸缩</b>：收纳约80cm，拉出约1–1.5m（推算口径）</li>
+
+                <li><i>5</i>护罩<b class="kw">“爪式”外延</b>抱住后置双侧导向轮——选配可拆，另有备用轮位</li>
+
+              </ol>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <figcaption>结构示意、非按实物比例；长度为讨论口径，以图纸与手板为准。这五处细节，就是这台机器的痛点清单。</figcaption>
+
+      </figure>
+
+    </div>
+
+
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">1.2</span><h3>拆装与锁紧：把“专业”做进手感</h3></div>
+
+      <p>第一代已被宁波、三丰做完，拼的不是更耐久——料、电芯、线材、接头堆好大家都会。差异在专业用户的高频动作：<b class="kw">拆装更舒服、换用途更简洁、维修更方便</b>。反例就在眼前：有电扳手拆个把手要15分钟，同行美沃奇也一样——“我们不能把问题抄过来”。</p>
+
+      <figure data-visual-id="pro-disassembly-compare" data-visual-title="拆装用时与锁紧方式对比" data-visual-type="流程对比" data-visual-relation="把手拆装从约15分钟压缩到拧松、转位、拧紧三步；档位卡位改为铁条抱紧" data-visual-source="你这把手你自个儿花多少时间拆？我拆了15分钟……铁条直接抱下来，电镐上就这样抱的">
+
+        <div class="figbox">
+
+          <div class="duo">
+
+            <div class="duo-col">
+
+              <div class="duo-title">拆把手用时</div>
+
+              <div class="bar-row"><span class="bar-tag">现状</span><div class="bar">约15分钟</div></div>
+
+              <div class="bar-row"><span class="bar-tag">目标</span><div class="steps"><span>拧松</span><em>→</em><span>转到位</span><em>→</em><span>拧紧</span></div></div>
+
+              <p class="duo-note">美沃奇也要15分钟——问题不能照抄，要做成最简洁：松、转、紧三步完成。</p>
+
+            </div>
+
+            <div class="duo-col">
+
+              <div class="duo-title">锁紧结构</div>
+
+              <div class="mini2">
+
+                <div class="mini">
+
+                  <svg viewBox="0 0 150 96" aria-hidden="true">
+
+                    <rect x="18" y="52" width="96" height="26" rx="8" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"></rect>
+
+                    <path d="M 24 52 L 34 40 L 44 52 L 54 40 L 64 52 L 74 40 L 84 52 L 94 40 L 104 52" fill="none" stroke="var(--ink)" stroke-width="2"></path>
+
+                    <rect x="58" y="22" width="14" height="14" rx="3" fill="var(--bad-soft)" stroke="var(--bad)" stroke-width="2"></rect>
+
+                    <g stroke="var(--bad)" stroke-width="3" stroke-linecap="round"><line x1="120" y1="28" x2="136" y2="44"></line><line x1="136" y1="28" x2="120" y2="44"></line></g>
+
+                  </svg>
+
+                  <span class="mini-cap"><s>一档一档卡位</s> · 取消</span>
+
+                </div>
+
+                <div class="mini">
+
+                  <svg viewBox="0 0 150 96" aria-hidden="true">
+
+                    <rect x="30" y="52" width="96" height="26" rx="8" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"></rect>
+
+                    <rect x="46" y="40" width="52" height="50" rx="12" fill="none" stroke="var(--accent)" stroke-width="5"></rect>
+
+                    <rect x="64" y="30" width="16" height="13" rx="3" fill="var(--accent)"></rect>
+
+                    <polyline points="116,38 124,46 138,28" fill="none" stroke="var(--ok)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"></polyline>
+
+                  </svg>
+
+                  <span class="mini-cap">铁条直接抱紧 · 电镐同款</span>
+
+                </div>
+
+              </div>
+
+              <p class="duo-note">固定强度交工程师测算——同行把卡位全取消也扛得住。轮子略跑没关系，铁条拉住即可；铁条还省成本。</p>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <figcaption>拆装体验对标专业：用时压缩 + 锁紧简化，是这台机器的核心痛点方向。</figcaption>
+
+      </figure>
+
+      <div class="insight"><b>差异化主轴：</b>更专业，不是更耐久——大家都耐久了。机器还要“显得专业”，才适配现有定位的客人。</div>
+
+    </div>
+
+
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">1.3</span><h3>头部角度：锁定分档 + 全自由的二合一</h3></div>
+
+      <p>两条路线：大按钮多档调角，或全自由推转。讨论方向是<b class="kw">二合一</b>：按下去全自由，转到位再按锁定回位——靠插销或转换机构实现，<b class="kw">别人没干过</b>，短期能干出来就是又一个爆品（“居然有这种功能”，话题性也够）。</p>
+
+      <figure data-visual-id="head-angle-two-options" data-visual-title="头部二合一交互演示" data-visual-type="交互原型" data-visual-relation="按下全自由旋转、再按锁定；锁定态分档调角，自由限单平面并设限位" data-visual-source="按下去就是自由了……旋转一下再按下去把它弄回来……像水龙头那个嘛，要考虑磨损">
+
+        <div class="figbox">
+
+          <div class="hd">
+
+            <div class="hd-stage" id="hdStage">
+
+              <svg id="hdSvg" viewBox="0 0 300 230" aria-label="头部角度二合一演示">
+
+                <path d="M 136.8 45.2 A 76 76 0 0 1 163.2 194.8" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 6"></path>
+
+                <circle cx="150" cy="120" r="30" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="2"></circle>
+
+                <g id="hdRot">
+
+                  <line x1="150" y1="120" x2="238" y2="120" stroke="var(--ink)" stroke-width="13" stroke-linecap="round"></line>
+
+                  <path d="M 236 108 L 258 120 L 236 132 Z" fill="var(--ink)"></path>
+
+                  <circle cx="150" cy="120" r="26" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="3"></circle>
+
+                  <circle cx="150" cy="120" r="6" fill="var(--accent)"></circle>
+
+                </g>
+
+                <g>
+
+                  <circle cx="188" cy="54" r="6" fill="var(--surface-2)" stroke="var(--accent)" stroke-width="2.5"></circle>
+
+                  <circle cx="226" cy="120" r="6" fill="var(--surface-2)" stroke="var(--accent)" stroke-width="2.5"></circle>
+
+                  <circle cx="188" cy="186" r="6" fill="var(--surface-2)" stroke="var(--accent)" stroke-width="2.5"></circle>
+
+                </g>
+
+              </svg>
+
+            </div>
+
+            <div class="hd-panel">
+
+              <button class="btn-main" id="hdMode" type="button">按下 → 全自由（可拖动）</button>
+
+              <div class="hd-gears" id="hdGears">
+
+                <button class="gear-chip" type="button" data-a="-60">档1</button>
+
+                <button class="gear-chip active" type="button" data-a="0">档2</button>
+
+                <button class="gear-chip" type="button" data-a="60">档3</button>
+
+                <span class="hd-gearnote">档位为示意</span>
+
+              </div>
+
+              <div class="hd-read" id="hdRead">锁定态 · 点选档位调节角度（档位为示意）</div>
+
+            </div>
+
+          </div>
+
+          <ul class="feat demo-notes">
+
+            <li>按下进入自由态，拖动头部转到位；再按一下锁定——即“二合一”。</li>
+
+            <li>自由只在<b class="kw">工作切向一个平面</b>；机器轻，靠限位撑住即可，再轻也能下去。</li>
+
+            <li>按下机构参照<b class="kw">水龙头阀芯</b>，磨损是设计重点；手感靠手板测试验证。</li>
+
+            <li>版本切分：基础款先落地，二合一锁放<b class="kw">第二版迭代</b>——全新机构要慢慢调，“看着简单，搞起来都不容易”。</li>
+
+          </ul>
+
+        </div>
+
+        <figcaption>点按钮或拖动头部体验两种状态；档位数量以手板为准。</figcaption>
+
+      </figure>
+
+    </div>
+
+
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">1.4</span><h3>D形把手：加长、换向与单钮拆装</h3></div>
+
+      <ul class="feat">
+
+        <li>把手<b class="kw">加长约4cm</b>，配合电池内藏改善重心。</li>
+
+        <li>换向开关：<b class="kw">摁下切换，左中右三档（共180°）</b>；不做多档——“多档没有意义”。</li>
+
+        <li>按钮要加大（现在太小气）、带弹性回扣——往后拉要顶回去；<b class="kw">做双边</b>，左撇子也好用。防脱锁片现为单面，改双片。</li>
+
+        <li><b class="kw">单钮调节</b>可整体卸下把手；调节强度自测没问题——但自家杆类件历史断裂多在此处，重点盯。</li>
+
+      </ul>
+
+      <figure data-visual-id="direction-switch-180" data-visual-title="D形把手换向三档180°" data-visual-type="位置示意图" data-visual-relation="摁下切换，左中右三档覆盖180°，不做多档" data-visual-source="左中右三档，对的……180……没有多档，多档没有意义">
+
+        <div class="figbox">
+
+          <svg viewBox="0 0 280 150" style="max-width:320px;margin:0 auto" role="img" aria-label="换向三档示意">
+
+            <path d="M 55 110 A 85 85 0 0 1 225 110" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 6"></path>
+
+            <line x1="140" y1="110" x2="140" y2="32" stroke="var(--accent)" stroke-width="9" stroke-linecap="round"></line>
+
+            <circle cx="140" cy="110" r="13" fill="var(--ink)"></circle>
+
+            <circle cx="55" cy="110" r="7" fill="var(--surface-2)" stroke="var(--ink)" stroke-width="2.5"></circle>
+
+            <circle cx="225" cy="110" r="7" fill="var(--surface-2)" stroke="var(--ink)" stroke-width="2.5"></circle>
+
+            <circle cx="140" cy="25" r="7" fill="var(--accent)"></circle>
+
+            <g font-size="13" fill="var(--text-2)" text-anchor="middle" font-weight="600">
+
+              <text x="55" y="134">左</text><text x="140" y="13">中</text><text x="225" y="134">右</text>
+
+            </g>
+
+            <text x="140" y="147" font-size="11.5" fill="var(--muted)" text-anchor="middle">摁下切换方向 · 共180°，不做多档</text>
+
+          </svg>
+
+        </div>
+
+      </figure>
+
+    </div>
+
+
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">1.5</span><h3>轮子系统：选配附件与三个位置</h3></div>
+
+      <figure data-visual-id="wheel-three-positions" data-visual-title="轮子可拆与三个安装位置" data-visual-type="位置示意图" data-visual-relation="侧面轻载用、机尾后置推行、备用轮收纳；护罩爪外延抱住后置轮" data-visual-source="俩轮子有三个位置好固定，第一是侧面轻的时候用……后面后置……背在你的包里面">
+
+        <div class="figbox">
+
+          <div class="wgrid">
+
+            <div class="wcard">
+
+              <svg viewBox="0 0 140 90" aria-hidden="true">
+
+                <rect x="14" y="34" width="86" height="13" rx="6.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.5"></rect>
+
+                <line x1="100" y1="40" x2="126" y2="40" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"></line>
+
+                <circle cx="34" cy="64" r="13" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="3.5"></circle>
+
+              </svg>
+
+              <span class="wcap"><b>① 侧面</b>吸尘等轻载用</span>
+
+            </div>
+
+            <div class="wcard">
+
+              <svg viewBox="0 0 140 90" aria-hidden="true">
+
+                <rect x="14" y="34" width="70" height="13" rx="6.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.5"></rect>
+
+                <circle cx="96" cy="60" r="13" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.5"></circle>
+
+                <circle cx="124" cy="60" r="13" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.5"></circle>
+
+              </svg>
+
+              <span class="wcap"><b>② 机尾后置</b>推行模式</span>
+
+            </div>
+
+            <div class="wcard">
+
+              <svg viewBox="0 0 140 90" aria-hidden="true">
+
+                <rect x="12" y="34" width="58" height="14" rx="7" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.5"></rect>
+
+                <rect x="24" y="54" width="26" height="9" rx="4" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="3 3"></rect>
+
+                <circle cx="104" cy="56" r="14" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="3.5"></circle>
+
+              </svg>
+
+              <span class="wcap"><b>③ 备用收纳</b>装回机身或随身</span>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <figcaption>标配额外带2个轮：吹扫轻载用侧面、重活装后置、拆下的可装回机身收纳位或放包里。</figcaption>
+
+      </figure>
+
+      <ul class="feat">
+
+        <li>后置双侧导向轮为<b class="kw">选配件</b>：不要可整体拆掉，要就装上；护罩做爪式外延抱住轮子，塑料件略增。</li>
+
+        <li>单轮约<b class="kw">50–80g</b>（估计），拆下即省重；装拆目标：<b class="kw">推一下“咔”落位</b>。安装难度需与园林一组张工对接。</li>
+
+        <li class="sub">爪式护罩在打草机上拆轮稍麻烦，扫雪机等延伸品类好借用。</li>
+
+      </ul>
+
+    </div>
+
+
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">1.6</span><h3>衔接防松与外观选配</h3></div>
+
+      <figure data-visual-id="joint-fail-fix" data-visual-title="塑料与铁管衔接防松" data-visual-type="结构对比图" data-visual-relation="冬夏伸缩差导致套松脱，改塑件凸点卡入管壁凹点两处落位" data-visual-source="塑料跟这个铁之间的伸收缩不一样……多增加两个凹点……推进去落位就完事了">
+
+        <div class="figbox">
+
+          <div class="mini2">
+
+            <div class="mini">
+
+              <svg viewBox="0 0 150 110" aria-hidden="true">
+
+                <rect x="22" y="62" width="96" height="24" rx="6" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"></rect>
+
+                <rect x="12" y="48" width="116" height="50" rx="11" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-dasharray="5 4"></rect>
+
+                <g stroke="var(--bad)" stroke-width="2.5" stroke-linecap="round" fill="none">
+
+                  <line x1="144" y1="52" x2="144" y2="72"></line>
+
+                  <polyline points="139,58 144,50 149,58"></polyline>
+
+                  <polyline points="139,66 144,74 149,66"></polyline>
+
+                </g>
+
+              </svg>
+
+              <span class="mini-cap">现状：装饰套松脱、螺纹打滑</span>
+
+            </div>
+
+            <div class="mini">
+
+              <svg viewBox="0 0 150 110" aria-hidden="true">
+
+                <rect x="22" y="62" width="96" height="24" rx="6" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"></rect>
+
+                <rect x="34" y="62" width="12" height="6" fill="var(--surface-2)"></rect><rect x="84" y="62" width="12" height="6" fill="var(--surface-2)"></rect>
+
+                <rect x="12" y="48" width="116" height="50" rx="11" fill="none" stroke="var(--ink)" stroke-width="2.5"></rect>
+
+                <circle cx="40" cy="54" r="5" fill="var(--accent)"></circle><circle cx="90" cy="54" r="5" fill="var(--accent)"></circle>
+
+                <line x1="140" y1="32" x2="140" y2="50" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"></line>
+
+                <polyline points="134,44 140,53 146,44" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></polyline>
+
+              </svg>
+
+              <span class="mini-cap">改法：塑件凸点卡入凹点×2，推入“咔”落位</span>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <figcaption>杆类产品通病：塑料与铁管冬夏伸缩不一致——家里拖把几乎全坏在这（艳军补充）。</figcaption>
+
+      </figure>
+
+      <ul class="feat">
+
+        <li>握把：现公模可选少，借用自家电镐模具开一段塑料件；<b class="kw">4201全包胶</b>款成本略高，但档次与手感更好，供选型。</li>
+
+        <li>杆材：<b class="kw">铝管哑光质感</b>；不锈钢也能做出哑光。</li>
+
+        <li>双色包胶开关：面向泰国、帕克赛类客人——首期模具贵一点，包角约加<b class="kw">7–8毛</b>，精致感明显；自开模，可选配。</li>
+
+      </ul>
+
+    </div>
+
+
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">1.7</span><h3>开关定案：巡航锁定与两档调速</h3></div>
+
+      <p>借鉴某16V吹风机的开关：<b class="kw">巡航锁定拨钮</b>，客人意见已采纳——马上改、改完赶紧开模。</p>
+
+      <figure data-visual-id="cruise-lock-switch" data-visual-title="巡航锁定拨钮两档" data-visual-type="交互状态图" data-visual-relation="左位按即停不锁定，右位按到任意速度位即锁定巡航" data-visual-source="拨到那边摁放就没了……拨到这边摁哪里它就锁在哪里">
+
+        <div class="figbox">
+
+          <div class="cr-wrap">
+
+            <button class="cr-track on" id="crTrack" type="button" aria-pressed="true" aria-label="切换巡航拨钮方向">
+
+              <span class="cr-opt l">按即停</span>
+
+              <span class="cr-knob"></span>
+
+              <span class="cr-opt r">锁巡航</span>
+
+            </button>
+
+            <div class="cr-desc" id="crDesc"></div>
+
+          </div>
+
+        </div>
+
+        <figcaption>点击拨钮切换两档行为；调速为无极调速。</figcaption>
+
+      </figure>
+
+      <p>档位形式三选一，小机器基本满全速用：</p>
+
+      <figure data-visual-id="speed-gear-options" data-visual-title="调档形式选项与默认高速" data-visual-type="选项对照" data-visual-relation="三种调档形式可选，默认开机高速档，成本差距不大就配置" data-visual-source="假定成本差距不大，要有……默认出厂设置就是开机就是大档">
+
+        <div class="figbox scroll-x">
+
+          <table class="tbl">
+
+            <thead><tr><th>调档形式</th><th>交互</th><th>备注</th></tr></thead>
+
+            <tbody>
+
+              <tr><td>单钮循环</td><td>按一下切换，机身显示 01 / 02</td><td>物理按钮，最常见</td></tr>
+
+              <tr><td>双点指示</td><td>按一下亮一个点，两档</td><td>指示灯提示档位</td></tr>
+
+              <tr><td>液晶显示</td><td>屏显档位</td><td>小机器上必要性低</td></tr>
+
+            </tbody>
+
+          </table>
+
+          <div class="decision"><b>决策：</b>两档一高一低为主、基本都用高速档；<b class="kw">默认开机即高速</b>。成本差距不大（如≈5元）就配调速——用户希望“该有都要有”，实际多往大档用。控制器装在机身这个位置，不做背负功能。</div>
+
+        </div>
+
+      </figure>
+
+    </div>
+
+
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">1.8</span><h3>检修设计与手板进度</h3></div>
+
+      <ul class="feat">
+
+        <li>罩子可拆卸，大小尺寸可调。</li>
+
+        <li>后盖（“天灵盖”）可拆，便于用户<b class="kw">检视电机状态</b>。</li>
+
+        <li>转子尽量可拆：<b class="kw">4颗螺丝</b>即可换转子——设计目标，方便维修。</li>
+
+        <li>手板：白模刚打出，<b class="kw">报价这几天出</b>（基础款定案后）；白模可先发客人收集痛点反馈，功能一致可直接用。</li>
+
+      </ul>
+
+    </div>
+
+  </section>
+
+
+
+  <!-- ================= PART 2 ================= -->
+
+  <section class="part">
+
+    <div class="part-head"><span class="part-kicker">PART 2</span><h2>延伸用途的边界</h2></div>
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">2.1</span><h3>能装什么、不装什么</h3></div>
+
+      <p>机器拓展靠一个配件架子换用途，方向是“借用现有成本、把外延用到最大”——但每条用途都要过<b class="kw">电机能力与安全</b>两道关。</p>
+
+      <figure data-visual-id="ext-product-assess" data-visual-title="延伸用途可行性评估" data-visual-type="评估矩阵" data-visual-relation="吸尘可行；拖把另做低速单品；打磨、拉丝类电机带不动" data-visual-source="装上吸机就是6503……拖把高速要出问题……4815没什么力气">
+
+        <div class="figbox scroll-x">
+
+          <table class="tbl">
+
+            <thead><tr><th>延伸用途</th><th>结论</th><th>依据与边界</th></tr></thead>
+
+            <tbody>
+
+              <tr><td>吸尘 ↔ 吹风</td><td><span class="chip ok">可行</span></td><td>装上吸机即6503吸尘器，拆下就是吹风机；轻载时用侧面轮</td></tr>
+
+              <tr><td>拖把</td><td><span class="chip warn">另做低速单品</span></td><td>拖把低速靠前端齿轮另做；本机高速会把硬物“像子弹”一样抛出伤人——不建议客人改装，若配调速也只允许最低档</td></tr>
+
+              <tr><td>墙面打磨 / 抛光盘</td><td><span class="chip bad">电机带不动</span></td><td>4815电机没减速就没力气，大盘一上阻力大直接堵死；要带灯又牵扯LED成本</td></tr>
+
+              <tr><td>拉丝 / 钢针刷</td><td><span class="chip bad">电机带不动</span></td><td>钢针类阻力很大，同样超出电机能力</td></tr>
+
+            </tbody>
+
+          </table>
+
+        </div>
+
+        <figcaption>巴西客人曾提过拖把需求——方向记住，产品另做；脑洞可留档后续研发。</figcaption>
+
+      </figure>
+
+    </div>
+
+  </section>
+
+
+
+  <!-- ================= PART 3 ================= -->
+
+  <section class="part">
+
+    <div class="part-head"><span class="part-kicker">PART 3</span><h2>16寸链锯：卖给谁、配什么电</h2></div>
+
+    <p class="part-intro">链锯量很大，但定位还没定——这是当前最大的悬案。</p>
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">3.1</span><h3>市场观察：三个方向的冷暖</h3></div>
+
+      <figure data-visual-id="chainsaw-market-map" data-visual-title="16寸链锯市场观察" data-visual-type="市场观察" data-visual-relation="俄罗斯要专业但消费力弱；欧洲劈柴刚需稳定；专业渠道起量慢" data-visual-source="俄罗斯木头很多……家家户户冬天劈柴火……跟老胡碰头商量一下">
+
+        <div class="figbox">
+
+          <div class="grid3" data-grid="">
+
+            <div class="mcard"><h5>俄罗斯</h5><p>林木多、消费力弱，但确实认专业好产品——对标 Stihl 替代位。</p></div>
+
+            <div class="mcard"><h5>欧洲乡下</h5><p>家户住偏乡、后院树林，冬天劈柴火是稳定刚需；瑞典等有油锯竞技文化，北欧是重点。</p></div>
+
+            <div class="mcard"><h5>专业渠道</h5><p>认可慢：送10–20把给专业玩家自用，用出好感才来买——一年内难起量。</p></div>
+
+          </div>
+
+          <div class="note-strip">定位未决：定低价遍地竞品，成本还比同行高约<b class="kw">5个点</b>打底（外形占优）；坚持高端又难上量——与老胡碰头定夺。品质基准：角磨已做到接近博士、麦太保档位。</div>
+
+        </div>
+
+      </figure>
+
+    </div>
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">3.2</span><h3>电池平台：40V 还是 20+20</h3></div>
+
+      <figure data-visual-id="battery-40v-vs-2020" data-visual-title="链锯电池平台对比" data-visual-type="选项对照" data-visual-relation="16寸需40V级才好推；上量押20+20双包，平衡控制与混插是难点" data-visual-source="真想上量要做20+20……控制板里面串的……一个没电了就废了">
+
+        <div class="figbox">
+
+          <div class="grid2" data-grid="">
+
+            <div class="bcard">
+
+              <div class="bhead">40V 单包</div>
+
+              <ul>
+
+                <li class="ok-li">16寸链锯基本要40V级才好推</li>
+
+                <li class="bad-li">40V整体没量——牧田也没量；客人可能只买500台压仓</li>
+
+                <li>现有组合（40V包·18650电芯 + 20V插脚）受众很窄</li>
+
+              </ul>
+
+            </div>
+
+            <div class="bcard">
+
+              <div class="bhead">20+20 双包</div>
+
+              <ul>
+
+                <li class="ok-li">真想上量就做20+20；可顺带推全极耳电池包概念（双包）</li>
+
+                <li class="warn-li">两包在控制板内串联，输出平衡对电子工程师要求高</li>
+
+                <li class="warn-li">混插也得能用——普通包 + 全极耳包，哪怕只干5分钟</li>
+
+                <li>专业用户上山：直接上两个最大包拼续航</li>
+
+              </ul>
+
+            </div>
+
+          </div>
+
+          <div class="decision"><b>平台判断：</b>“还是20V的天下”；20V全极耳已打样（天鹏5.0）。16寸链锯上量押<b class="kw">20+20</b>，平衡控制是关键难点——好的控制器厂基本做得到。</div>
+
+        </div>
+
+      </figure>
+
+    </div>
+
+  </section>
+
+
+
+  <!-- ================= PART 4 ================= -->
+
+  <section class="part">
+
+    <div class="part-head"><span class="part-kicker">PART 4</span><h2>新品管线与机会线索</h2></div>
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">4.1</span><h3>绿篱与采茶新品路线</h3></div>
+
+      <figure data-visual-id="hedge-trimmer-newline" data-visual-title="绿篱与采茶新品路线" data-visual-type="产品路线" data-visual-relation="20V已有、18寸两用做ID、40V背包评估中、单手剪安规存疑" data-visual-source="18寸的做两用……重力减还有采茶……单手剪安规能不能……老胡说先暂停">
+
+        <div class="figbox">
+
+          <ul class="road">
+
+            <li><span class="chip ok">已有</span><div>20V绿篱机基础款</div></li>
+
+            <li><span class="chip acc">做ID中</span><div>18寸两用机：重力剪 + 采茶（三边刀 / 铁皮采茶件），做出来看效果</div></li>
+
+            <li><span class="chip neutral">评估中</span><div>40V背包助力款（面向更大刀片规格，尺寸口径待核）</div></li>
+
+            <li><span class="chip warn">存疑</span><div>单手绿篱剪——出口安规麻烦：常规要双手操作才安全，出口不一定好卖</div></li>
+
+            <li><span class="chip bad">暂停</span><div>一款已出样品，老胡叫先停</div></li>
+
+          </ul>
+
+          <p class="duo-note">思路：先把系列与ID立起来、锁定聚焦；真来订单说明信息正确，再续开发。另：宣传图刀片方向P反了，需更正。</p>
+
+        </div>
+
+      </figure>
+
+    </div>
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">4.2</span><h3>往复刀：割草与剪枝两码事</h3></div>
+
+      <figure data-visual-id="reciprocating-blade-compare" data-visual-title="单刀往复与双刀对动对比" data-visual-type="结构对比图" data-visual-relation="单刀一静一动割草割不动，双刀对动割草好，往复剪枝效果好" data-visual-source="这个是一静一动，所以它是割不动……makita是双刀……往复的剪东西比较好">
+
+        <div class="figbox">
+
+          <div class="mini2">
+
+            <div class="mini">
+
+              <svg viewBox="0 0 150 100" aria-hidden="true">
+
+                <rect x="16" y="66" width="112" height="10" rx="5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"></rect>
+
+                <rect x="24" y="46" width="44" height="10" rx="5" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="2"></rect>
+
+                <rect x="74" y="46" width="44" height="10" rx="5" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2.5"></rect>
+
+                <line x1="122" y1="51" x2="138" y2="51" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"></line>
+
+                <polyline points="131,45 140,51 131,57" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></polyline>
+
+              </svg>
+
+              <span class="mini-cap">一静一动 · 割草割不动</span>
+
+            </div>
+
+            <div class="mini">
+
+              <svg viewBox="0 0 150 100" aria-hidden="true">
+
+                <rect x="16" y="70" width="112" height="10" rx="5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"></rect>
+
+                <rect x="30" y="40" width="80" height="9" rx="4.5" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2.5"></rect>
+
+                <rect x="30" y="56" width="80" height="9" rx="4.5" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2.5"></rect>
+
+                <line x1="114" y1="44" x2="130" y2="44" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"></line>
+
+                <polyline points="123,38 132,44 123,50" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></polyline>
+
+                <line x1="36" y1="60" x2="20" y2="60" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"></line>
+
+                <polyline points="27,54 18,60 27,66" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></polyline>
+
+              </svg>
+
+              <span class="mini-cap">双刀对动 · 割草好（Makita同款）</span>
+
+            </div>
+
+          </div>
+
+          <figcaption>往复结构剪枝剪东西效果较好——割草与剪枝要分开看；已购数台样机实测对比。</figcaption>
+
+        </div>
+
+      </figure>
+
+    </div>
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">4.3</span><h3>延长链锯：锁不住的痛点就是机会</h3></div>
+
+      <figure data-visual-id="extend-saw-lock" data-visual-title="延长链锯锁定问题与机会" data-visual-type="问题结构图" data-visual-relation="锁止失效弹出是公模通病，锁位加结构即可解，成本增量小" data-visual-source="锯的时候砰一下弹出去了……这样做一点他就随便就弹不出来了……量超级大">
+
+        <div class="figbox">
+
+          <div class="flow">
+
+            <div class="fstep"><span class="chip bad">问题</span><p>客人样机锯切时“砰”弹出——锁定没咬死。小厂公模通病，谁也不解决。</p></div>
+
+            <div class="farrow">→</div>
+
+            <div class="fstep"><span class="chip ok">机会</span><p>锁止位“做一点”结构就弹不出来，成本增量小。欧洲网上已在卖、电商热销、量超级大；小厂此品挣2元，做好能挣10元。</p></div>
+
+            <div class="farrow">→</div>
+
+            <div class="fstep"><span class="chip warn">条件</span><p>锁死必须绝对可靠——弹出风险清零。分体拉长的安规距离问认证公司；欧洲口径“有C1就行”。弹出/展开方式看实物再定。</p></div>
+
+          </div>
+
+        </div>
+
+        <figcaption>来源：朋友介绍的单——客人想下单，但带着这个锁定问题。</figcaption>
+
+      </figure>
+
+      <div class="insight"><b>选品逻辑：</b>别人做不好、又不用加太多成本的痛点，最适合DIY定位打爆品。</div>
+
+    </div>
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">4.4</span><h3>水泥振动器与刮地铲</h3></div>
+
+      <ul class="feat">
+
+        <li>高速振动棒首单<b class="kw">4000根</b>、单根700多元级（对方报总流水约700多万，口径待核）；首批货款老外已付。</li>
+
+        <li>验证标准：第一轮订单OK、第二轮继续OK，才算形成流量；第二轮全毙就靠不住。</li>
+
+        <li>刮地铲变体：学校跑道、室内地胶老化后胶层难铲——<b class="kw">先铲净才能再施工</b>，这类活不少、需求量不小。</li>
+
+        <li>锂电款：振动棒<b class="kw">1米效果最好</b>，可配2米/3米快卸（覃工对接）；现款为220V。</li>
+
+        <li class="sub">打法参考：石井专供贴砖/找平人群——针对施工人群做专用机，卖得好。</li>
+
+      </ul>
+
+    </div>
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">4.5</span><h3>其他需求信号</h3></div>
+
+      <ul class="feat">
+
+        <li>喷砂机：超级专业方向，<b class="kw">报价待出</b>。</li>
+
+        <li>大角磨机改造：开始出现客人需求。</li>
+
+      </ul>
+
+    </div>
+
+  </section>
+
+
+
+  <!-- ================= PART 5 ================= -->
+
+  <section class="part">
+
+    <div class="part-head"><span class="part-kicker">PART 5</span><h2>欧洲渠道动态</h2></div>
+
+    <div class="mod">
+
+      <div class="mod-h"><span class="idx">5.1</span><h3>地头蛇卷起来了：账期与一件代发</h3></div>
+
+      <figure data-visual-id="eu-channel-compare" data-visual-title="欧洲渠道玩家打法对比" data-visual-type="渠道对照表" data-visual-relation="地头蛇卷账期与一件代发；海外仓、车队未必赢过中国直发" data-visual-source="他连车队都有……还不如从你中国发出去便宜……盈合上来俩月结……整个欧洲都趴下">
+
+        <div class="figbox scroll-x">
+
+          <table class="tbl">
+
+            <thead><tr><th>渠道方</th><th>打法</th><th>观察</th></tr></thead>
+
+            <tbody>
+
+              <tr><td>丫头</td><td>5个仓库铺满波兰（东南西北中），全欧线</td><td>发国外量不大</td></tr>
+
+              <tr><td>希腊某大卖</td><td>自有车队发全欧</td><td>仍不如中国直发便宜——路上运费、人工“上天”，养车队很痛苦</td></tr>
+
+              <tr><td>安海</td><td>一件配送 + 到店月结</td><td>量大，能覆盖成本</td></tr>
+
+              <tr><td>盈合</td><td>一件配送、价格更低、上来就2个月月结；借用电商仓模式</td><td>“整个欧洲都趴下”；玩仓库的多是中国人</td></tr>
+
+            </tbody>
+
+          </table>
+
+        </div>
+
+        <figcaption>希腊大港有中资背景；中国直发的成本可能低于本地仓配。</figcaption>
+
+      </figure>
+
+      <div class="insight"><b>渠道启示：</b>账期与一件代发正成为竞争焦点；海外仓、自有车队这类重投入，未必赢过中国直发。</div>
+
+      <p class="sub" style="margin-top:12px">验证案例：国内卖不动的无刷水钻，走欧洲渠道出了<b class="kw">4000台</b>（丫头的产品经理，喜利德出身，发波兰）；预计可能一半吃灰——明年卖完才算验证。</p>
+
+    </div>
+
+  </section>
+
+
+
+  <!-- ================= PART 6 ================= -->
+
+  <section class="part">
+
+    <div class="part-head"><span class="part-kicker">PART 6</span><h2>决议与行动</h2></div>
+
+    <p class="part-intro">会后待办按责任与时限归口。会上共识：这类细节痛点在大会上没人提，靠小范围头脑风暴挖出来。</p>
+
+    <div class="mod">
+
+      <ul class="actions">
+
+        <li><div class="act"><b>基础款报价</b>这两天把价格合出来，交老胡把关——“价格打死掉，不要太高”；不定下来没法往下推。</div><span class="meta"><span class="who">时限·这两天</span><span class="who">决策·老胡</span></span></li>
+
+        <li><div class="act"><b>需求汇总</b>方总把整机改动与客人需求整理成清单，交曹林跟进。</div><span class="meta"><span class="who">方总</span></span></li>
+
+        <li><div class="act"><b>巡航锁定拨钮</b>按客人意见马上修改，改完马上安排开模。</div><span class="meta"><span class="who">马上执行</span></span></li>
+
+        <li><div class="act"><b>手板验证</b>白模先发客人收集痛点反馈，功能一致可直接用；头部二合一手感靠手板测试，报价这几天出。</div><span class="meta"><span class="who">时限·这几天</span></span></li>
+
+        <li><div class="act"><b>长杆链锯样机</b>向方总协调样机1台（必要时2台）：可购买样机、改件+3D打印，付样品费。</div><span class="meta"><span class="who">张工</span></span></li>
+
+        <li><div class="act"><b>延长链锯推进</b>分体拉长的安规距离问认证公司，C1证书是欧洲门槛；锁定方案与老胡单独聊。</div><span class="meta"><span class="who">认证公司</span></span></li>
+
+        <li><div class="act"><b>16寸链锯定位</b>高端坚持与否，与老胡碰头定夺；相关材料先放方总处，等老胡过目。</div><span class="meta"><span class="who">待定夺</span></span></li>
+
+      </ul>
+
+    </div>
+
+  </section>
+
+</div>
+
+<script>
+
+(function(){
+
+  var GEARS=[-60,0,60],CX=150,CY=120;
+
+  var svg=document.getElementById('hdSvg'),rot=document.getElementById('hdRot'),btn=document.getElementById('hdMode'),read=document.getElementById('hdRead');
+
+  var chips=Array.prototype.slice.call(document.querySelectorAll('#hdGears .gear-chip'));
+
+  var mode='lock',angle=0,drag=false;
+
+  function apply(){rot.setAttribute('transform','rotate('+angle+' '+CX+' '+CY+')');}
+
+  function setActive(){chips.forEach(function(c){c.classList.toggle('active',parseFloat(c.getAttribute('data-a'))===angle);});}
+
+  function toFree(){mode='free';btn.textContent='再按一下 → 锁定当前角度';
+
+    chips.forEach(function(c){c.disabled=true;c.classList.remove('active');});
+
+    read.textContent='自由态：拖动头部转到位（演示限位 ±100°）';}
+
+  function toLock(){mode='lock';btn.textContent='按下 → 全自由（可拖动）';
+
+    var best=GEARS[0];GEARS.forEach(function(g){if(Math.abs(g-angle)<Math.abs(best-angle))best=g;});
+
+    angle=best;apply();setActive();
+
+    chips.forEach(function(c){c.disabled=false;});
+
+    read.textContent='锁定态 · 点选档位调节角度（档位为示意）';}
+
+  btn.addEventListener('click',function(){if(mode==='lock'){toFree();}else{toLock();}});
+
+  chips.forEach(function(c){c.addEventListener('click',function(){if(mode!=='lock')return;angle=parseFloat(c.getAttribute('data-a'));apply();setActive();});});
+
+  function pt(e){var r=svg.getBoundingClientRect();return{x:(e.clientX-r.left)*300/r.width,y:(e.clientY-r.top)*230/r.height};}
+
+  function onMove(e){if(!drag)return;var p=pt(e);var a=Math.atan2(p.y-CY,p.x-CX)*180/Math.PI;if(a>100)a=100;if(a<-100)a=-100;angle=Math.round(a);apply();e.preventDefault();}
+
+  svg.addEventListener('pointerdown',function(e){if(mode!=='free')return;drag=true;if(svg.setPointerCapture){try{svg.setPointerCapture(e.pointerId);}catch(err){}}onMove(e);});
+
+  svg.addEventListener('pointermove',onMove);
+
+  ['pointerup','pointercancel','pointerleave'].forEach(function(ev){svg.addEventListener(ev,function(){drag=false;});});
+
+  apply();
+
+})();
+
+(function(){
+
+  var t=document.getElementById('crTrack'),d=document.getElementById('crDesc');
+
+  function render(){var on=t.classList.toggle('on');
+
+    t.setAttribute('aria-pressed',on?'true':'false');
+
+    d.innerHTML=on?'<b>右位 · 锁定巡航</b>：按到任意速度位松手即锁定，保持当前速度；再按解除。调速为无极调速。':'<b>左位 · 按即停</b>：摁放即断、速度不保持——部分客人偏好这种。';}
+
+  t.addEventListener('click',render);render();
+
+})();
+
+</script>
+
+<template id="share-cover"><svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" fill="#f4efe7"></rect><line x1="176" y1="322" x2="392" y2="128" stroke="#1c2430" stroke-width="20" stroke-linecap="round"></line><rect x="296" y="170" width="76" height="42" rx="11" fill="#d95d13" transform="rotate(-43 334 191)"></rect><path d="M 352 142 q 40 28 14 72" fill="none" stroke="#1c2430" stroke-width="15" stroke-linecap="round"></path><circle cx="168" cy="342" r="58" fill="#d95d13"></circle><circle cx="168" cy="342" r="20" fill="#f4efe7" stroke="#1c2430" stroke-width="8"></circle><path d="M 96 372 A 84 84 0 0 1 244 356" fill="none" stroke="#1c2430" stroke-width="14" stroke-linecap="round"></path><circle cx="252" cy="392" r="22" fill="none" stroke="#1c2430" stroke-width="10"></circle><circle cx="300" cy="392" r="22" fill="none" stroke="#1c2430" stroke-width="10"></circle><line x1="238" y1="366" x2="250" y2="378" stroke="#d95d13" stroke-width="8" stroke-linecap="round"></line></svg></template>
+
+
+
+</body></html>

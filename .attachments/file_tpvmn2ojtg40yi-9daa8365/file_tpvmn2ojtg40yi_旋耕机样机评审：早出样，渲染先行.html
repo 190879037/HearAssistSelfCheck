@@ -1,0 +1,1021 @@
+<!DOCTYPE html><html lang="zh-CN" data-recap-state="ok"><head><script>(function (measureRoot) {
+  var RESIZE = 'voice-recorder:resize';
+  var MEASURE = 'voice-recorder:measure';
+  var SCROLL = 'voice-recorder:scroll';
+  var STATE_ATTRIBUTE = 'data-recap-state';
+  var DEFAULT_STATE = 'ok';
+  var MEASURE_FALLBACK_DELAY = 120;
+  var pending = false;
+  var pendingTimer = null;
+  var lastHeight = 0;
+  var lastBackgroundColor;
+  var lastViewportHeight = window.innerHeight;
+  var expanding = 0;
+  var raf = window.requestAnimationFrame
+    || window.webkitRequestAnimationFrame
+    || function (callback) { return setTimeout(callback, 16); };
+
+  function readState() {
+    try {
+      return document.documentElement.getAttribute(STATE_ATTRIBUTE) || DEFAULT_STATE;
+    } catch (error) {
+      return DEFAULT_STATE;
+    }
+  }
+
+  function isBlankColor(color) {
+    return !color || color === 'transparent' || /^rgba\([^)]*,\s*0\s*\)$/.test(color);
+  }
+
+  function readBackgroundColor() {
+    try {
+      var elements = [document.body, document.documentElement];
+      for (var i = 0; i < elements.length; i += 1) {
+        if (!elements[i]) continue;
+        var color = getComputedStyle(elements[i]).backgroundColor;
+        if (isBlankColor(color)) continue;
+        // 半透明色无法直接作为外层底色，交给现有主题默认色兜底。
+        if (/^rgba\(/.test(color) && !/,\s*1\s*\)$/.test(color)) return '';
+        return color;
+      }
+    } catch (error) {
+      // 取色失败不影响高度同步。
+    }
+    return '';
+  }
+
+  function measure() {
+    pending = false;
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+    var body = document.body;
+    if (!body) return;
+    var style = getComputedStyle(body);
+    var height = Math.ceil(Math.max(body.scrollHeight, body.offsetHeight)
+      + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0));
+    // 纪要只量 body。html 的百分比高度会跟随 iframe，叠加内边距后会反复撑高。
+    if (measureRoot) {
+      // 图文网页还要包含折叠到 body 外的首尾边距和小数像素。
+      var root = document.documentElement;
+      var rootHeight = root.getBoundingClientRect ? root.getBoundingClientRect().height : root.offsetHeight;
+      height = Math.max(height, Math.ceil(rootHeight || 0));
+      // 例如 100vh 封面后还有正文，iframe 每次扩高都会让封面再变高。
+      var resizedByParent = window.innerHeight !== lastViewportHeight && window.innerHeight === lastHeight;
+      lastViewportHeight = window.innerHeight;
+      expanding = resizedByParent && height > lastHeight ? expanding + 1 : 0;
+    }
+    var backgroundColor = readBackgroundColor();
+    if (height <= 0 || (height === lastHeight && backgroundColor === lastBackgroundColor)) return;
+    lastHeight = height;
+    lastBackgroundColor = backgroundColor;
+    var layout = {
+      type: RESIZE,
+      height: height,
+      backgroundColor: backgroundColor,
+      state: readState(),
+    };
+    if (expanding >= 2) layout.useViewportHeight = true;
+    window.parent.postMessage(layout, '*');
+  }
+
+  function reportHeight() {
+    if (pending) return;
+    pending = true;
+    // rAF 在后台标签或被节流时可能长期不触发，用定时器兜底解锁，避免闩锁永久卡住。
+    pendingTimer = setTimeout(measure, MEASURE_FALLBACK_DELAY);
+    raf(measure);
+  }
+
+  window.addEventListener('message', function (event) {
+    if (event.source !== window.parent || !event.data || event.data.type !== MEASURE) return;
+    lastHeight = 0;
+    reportHeight();
+  });
+
+  function scrollToAnchor(hash) {
+    if (window.parent === window || !hash || hash.charAt(0) !== '#') return;
+    // 保留原生导航，直接读取浏览器选中的目标；ID 编码、旧式 name 和 :target 语义均由浏览器处理。
+    var target = document.querySelector(':target');
+    if (!target) {
+      var name = hash.slice(1);
+      try { name = decodeURIComponent(name); } catch (error) { /* 保留非标准编码的 ID。 */ }
+      if (name && name.toLowerCase() !== 'top') return;
+    }
+    if (target && !target.getClientRects().length) return;
+    // :target 或正文 hashchange 处理可能展开内容，先同步高度，避免父页按旧高度截断坐标。
+    measure();
+    // 使用正文文档坐标：原生导航可能先滚动旧尺寸的 iframe，全文扩高后内部滚动会归零。
+    var top = target ? target.getBoundingClientRect().top + (window.pageYOffset || 0) : 0;
+    if (target) top -= parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+    if (!isFinite(top)) return;
+    window.parent.postMessage({ type: SCROLL, top: Math.max(0, top) }, '*');
+  }
+
+  if (document.addEventListener) {
+    document.addEventListener('click', function (event) {
+      if (event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var link = event.target;
+      while (link && (!link.tagName || link.tagName.toLowerCase() !== 'a')) link = link.parentNode;
+      if (!link || window.parent === window) return;
+      var previousURL = window.location.href;
+      // 捕获阶段只观察。等正文的 document/window 委托及默认动作完成后再检查是否被取消。
+      setTimeout(function () {
+        if (event.defaultPrevented || window.location.href !== previousURL || link.hasAttribute('download')) return;
+        var base = document.querySelector('base[target]');
+        var target = link.getAttribute('target') || (base && base.getAttribute('target'));
+        if (target && target.toLowerCase() !== '_self') return;
+        var href = link.href;
+        if (typeof href !== 'string' || href !== previousURL) return;
+        var separator = href.indexOf('#');
+        // 只补同一 URL 的重复点击；新的 fragment 由原生导航和 hashchange 处理。
+        if (separator >= 0) scrollToAnchor(href.slice(separator));
+      }, 0);
+    }, true);
+  }
+  window.addEventListener('hashchange', function () {
+    var href = window.location.href;
+    setTimeout(function () {
+      if (window.location.href !== href) return;
+      var separator = href.indexOf('#');
+      // location.hash 无法区分没有 fragment 和空 #；前者保留浏览器的历史位置恢复。
+      if (separator >= 0) scrollToAnchor(href.slice(separator));
+    }, 0);
+  });
+
+  function watchImages() {
+    var images = document.images || [];
+    for (var i = 0; i < images.length; i += 1) {
+      if (images[i].complete || !images[i].addEventListener) continue;
+      images[i].addEventListener('load', reportHeight);
+      images[i].addEventListener('error', reportHeight);
+    }
+  }
+
+  function observe() {
+    if (window.ResizeObserver) {
+      var sizeObserver = new ResizeObserver(reportHeight);
+      sizeObserver.observe(document.documentElement);
+      if (document.body) sizeObserver.observe(document.body);
+    }
+    if (window.MutationObserver) {
+      // 子树变化也要观察：未标注宽高的图片和异步样式都会改变正文高度。
+      new MutationObserver(reportHeight).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme'],
+        childList: true,
+        subtree: true,
+      });
+    }
+    if (window.matchMedia) {
+      var theme = window.matchMedia('(prefers-color-scheme: dark)');
+      if (theme.addEventListener) theme.addEventListener('change', reportHeight);
+      else if (theme.addListener) theme.addListener(reportHeight);
+    }
+    watchImages();
+    reportHeight();
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      document.fonts.ready.then(reportHeight);
+    }
+  }
+
+  if (document.readyState === 'loading' && document.addEventListener) {
+    document.addEventListener('DOMContentLoaded', observe);
+  } else {
+    observe();
+  }
+  window.addEventListener('load', reportHeight);
+  window.addEventListener('resize', reportHeight);
+})(false);</script>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1" name="viewport">
+<title>旋耕机样机评审：早出样，渲染先行</title>
+<meta content="延续工程蓝图 / 技术白皮书风：钢蓝主色、淡网格图纸底、等宽字体编号眉栏与双细线刻度模块外壳。SVG 以侧视剖面线稿、刻度时间条、双排电芯剖视与四品牌电池兼容图呼应现场拆机、科隆备产与电池平台推演；保留快拆轮操作台并做 40V/20V 转接交互台，呈现可操作的评审现场。" name="design-direction">
+<meta content="substantive" name="content-status">
+<meta content="mixed" name="artifact-kind">
+<style>
+:root{
+  --page-bg:#eef2f6; --surface:#ffffff; --surface-2:#f5f8fb;
+  --ink:#1a2733; --muted:#5a6b7a;
+  --accent:#1c5d99; --accent-deep:#124a7c; --accent-soft:#e3edf6;
+  --line:#c6d2db;
+  --warn:#b45309; --warn-soft:#fdf1de;
+  --ok:#1e7a4f; --ok-soft:#e2f3ea;
+  --sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,"Courier New",monospace;
+  --grid:rgba(28,93,153,.07);
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --page-bg:#0d1620; --surface:#152534; --surface-2:#1a2c3d;
+    --ink:#dce6ee; --muted:#8fa3b3;
+    --accent:#5fa8e0; --accent-deep:#8cc3ea; --accent-soft:#173349;
+    --line:#2c4154;
+    --warn:#e8a54b; --warn-soft:#3a2c14;
+    --ok:#5fc48e; --ok-soft:#143326;
+    --grid:rgba(95,168,224,.08);
+  }
+}
+*,*::before,*::after{box-sizing:border-box;}
+html,body{margin:0;background-color:var(--page-bg);overflow-x:clip;}
+body{
+  font-family:var(--sans); color:var(--ink); font-size:14px; line-height:1.65;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:26px 26px;
+}
+.page{--page-gutter:20px;width:100%;max-width:720px;margin-inline:auto;padding-inline:var(--page-gutter);padding-bottom:44px;}
+p{margin:8px 0;}
+b{font-weight:650;}
+.mono{font-family:var(--mono);}
+
+/* ---------- 首屏 ---------- */
+.hero{
+  margin-top:26px;background:var(--surface);border:1px solid var(--line);border-radius:12px;
+  padding:20px 20px 6px;position:relative;overflow:hidden;
+}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,var(--accent-soft) 0%,transparent 42%);opacity:.5;pointer-events:none;}
+.hero-sheet{
+  position:relative;display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;
+  border-bottom:1px solid var(--line);padding-bottom:8px;
+  font-family:var(--mono);font-size:12.5px;color:var(--muted);letter-spacing:.12em;
+}
+.hero h1{position:relative;font-size:26px;line-height:1.3;margin:14px 0 4px;letter-spacing:.01em;}
+.hero .lede{position:relative;color:var(--muted);margin:2px 0 12px;max-width:56ch;}
+.hero-tags{position:relative;display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px;}
+.hero-tags span{
+  font-family:var(--mono);font-size:12.5px;color:var(--accent);border:1px solid var(--accent);
+  border-radius:3px;padding:3px 9px;letter-spacing:.14em;background:var(--surface);
+}
+.hero-fig{margin:0;}
+
+/* ---------- Part ---------- */
+.part{margin-top:46px;}
+.part-head{border-top:1px solid var(--line);padding-top:12px;position:relative;}
+.part-head::before{content:"";position:absolute;top:-1px;left:0;width:88px;border-top:3px solid var(--accent);}
+.part-no{font-family:var(--mono);font-size:12.5px;font-weight:700;color:var(--accent);letter-spacing:.22em;}
+.part-head h2{font-size:21px;margin:6px 0 2px;}
+.part-sub{color:var(--muted);margin:0 0 2px;}
+
+/* ---------- 模块外壳 ---------- */
+.mod{
+  background:var(--surface);border:1px solid var(--line);border-radius:10px;
+  margin-top:22px;overflow:hidden;
+  border-top:3px double var(--accent);
+}
+.mod-head{display:flex;align-items:baseline;gap:12px;padding:12px 18px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap;}
+.mod-no{font-family:var(--mono);font-size:12.5px;font-weight:700;color:var(--accent);letter-spacing:.14em;white-space:nowrap;}
+.mod-head h3{font-size:17px;margin:0;font-weight:700;}
+.mod-body{padding:14px 18px 16px;}
+.mod p{max-width:64ch;}
+
+figure{margin:16px 0 6px;}
+figcaption{font-size:12.5px;color:var(--muted);margin-top:8px;padding-left:10px;border-left:2px solid var(--line);max-width:62ch;}
+figure svg{display:block;max-width:100%;height:auto;margin-inline:auto;}
+figure svg text{font-family:var(--sans);}
+
+/* ---------- 工单看板 ---------- */
+.orders{display:grid;gap:12px;grid-template-columns:1fr;}
+@media (min-width:640px){.orders{grid-template-columns:repeat(3,1fr);}}
+.order{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px 6px;min-width:0;overflow-wrap:anywhere;}
+.order h4{
+  margin:0 0 6px;font-family:var(--mono);font-size:13px;letter-spacing:.1em;color:var(--ink);
+  display:flex;align-items:center;gap:7px;padding-bottom:6px;border-bottom:2px dashed var(--line);
+}
+.order ul{list-style:none;margin:0;padding:0;}
+.order li{padding:7px 0;border-top:1px dashed var(--line);font-size:13.5px;}
+.order li:first-child{border-top:none;}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;}
+.dot-done{background:var(--ok);}
+.dot-todo{background:var(--accent);}
+.dot-next{background:var(--muted);}
+.order.o-done{border-top:3px solid var(--ok);}
+.order.o-todo{border-top:3px solid var(--accent);}
+.order.o-next{border-top:3px solid var(--muted);}
+
+/* ---------- 警示链 ---------- */
+.warn-chain{
+  display:flex;align-items:stretch;gap:0;margin:16px 0 4px;background:var(--warn-soft);
+  border:1px solid var(--warn);border-radius:8px;padding:12px 10px;
+}
+.wc-step{flex:1;min-width:0;text-align:center;padding:2px 4px;}
+.wc-step b{display:block;font-size:13.5px;color:var(--warn);}
+.wc-step span{font-size:12.5px;color:var(--muted);}
+.wc-arrow{align-self:center;color:var(--warn);font-weight:700;padding:0 4px;flex:none;}
+@media (max-width:520px){
+  .warn-chain{flex-direction:column;gap:4px;}
+  .wc-arrow{transform:rotate(90deg);text-align:center;}
+}
+
+/* ---------- 对照卡 ---------- */
+.vs-grid{display:grid;gap:12px;grid-template-columns:1fr;}
+@media (min-width:640px){.vs-grid{grid-template-columns:1fr 1fr;}}
+.vs-card{border:1px solid var(--line);border-radius:8px;background:var(--surface-2);padding:12px 14px;min-width:0;position:relative;}
+.vs-card h5{margin:0 0 6px;font-size:14.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.vs-card p{margin:4px 0 0;font-size:13.5px;color:var(--muted);}
+.vs-pick{border-color:var(--ok);background:var(--ok-soft);}
+.vs-pick h5{color:var(--ok);}
+.pick-badge{font-family:var(--mono);font-size:12px;color:var(--ok);border:1px solid var(--ok);border-radius:3px;padding:1px 7px;letter-spacing:.08em;}
+.stay-badge{font-family:var(--mono);font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:1px 7px;letter-spacing:.08em;}
+.head-row{display:grid;gap:10px;grid-template-columns:1fr;align-items:stretch;margin:14px 0 4px;}
+@media (min-width:640px){.head-row{grid-template-columns:1fr auto 1fr;}}
+.head-card{border:1px solid var(--line);border-radius:8px;background:var(--surface-2);padding:10px;text-align:center;}
+.head-card em{display:block;font-style:normal;font-size:13.5px;margin-top:2px;}
+.head-neq{align-self:center;text-align:center;color:var(--warn);font-family:var(--mono);font-size:12.5px;line-height:1.5;padding:4px 8px;border:1px dashed var(--warn);border-radius:6px;background:var(--warn-soft);}
+
+/* ---------- 平台两栏 ---------- */
+.plat-grid{display:grid;gap:12px;grid-template-columns:1fr;margin:14px 0 4px;}
+@media (min-width:640px){.plat-grid{grid-template-columns:1fr 1fr;}}
+.plat{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;background:var(--surface-2);padding:10px 13px;min-width:0;}
+.plat h5{margin:0 0 4px;font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.08em;}
+.plat p{margin:4px 0 0;font-size:13.5px;}
+
+/* ---------- 系列排期条 ---------- */
+.lineup{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px;}
+.lineup span{
+  font-size:13.5px;border:1px solid var(--line);border-radius:20px;background:var(--surface-2);
+  padding:5px 13px;min-width:0;
+}
+.lineup b{color:var(--accent);font-family:var(--mono);font-size:12.5px;margin-right:4px;}
+
+/* ---------- Demo ---------- */
+.demo{border:1px solid var(--line);border-radius:10px;background:var(--surface-2);padding:14px;}
+.demo-msg{
+  font-family:var(--mono);font-size:13px;margin:12px 0 10px;padding:8px 12px;
+  border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 6px 6px 0;min-width:0;overflow-wrap:anywhere;
+}
+.demo-msg.ok{border-color:var(--ok);background:var(--ok-soft);color:var(--ok);}
+.demo-msg.warn{border-color:var(--warn);background:var(--warn-soft);color:var(--warn);}
+.demo-btns{display:flex;gap:8px;flex-wrap:wrap;}
+button.btn{
+  font-family:var(--mono);font-size:13px;letter-spacing:.05em;color:var(--accent);
+  background:var(--surface);border:1px solid var(--accent);border-radius:6px;padding:8px 14px;cursor:pointer;
+}
+button.btn:active{background:var(--accent);color:#fff;}
+.demo-hint{font-size:12.5px;color:var(--muted);margin:10px 0 0;}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.shake{animation:shake .3s;}
+
+/* 快拆操作台 */
+.qr-stage{position:relative;height:150px;background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+.qr-rail{position:absolute;left:6%;right:6%;top:96px;height:16px;border:1.5px solid var(--ink);border-radius:8px;background:var(--accent-soft);}
+.qr-slot{position:absolute;left:5px;right:5px;top:5.5px;height:3px;background:var(--ink);opacity:.35;border-radius:2px;}
+.qr-slider{
+  position:absolute;top:40px;left:10%;width:76px;height:52px;
+  display:flex;gap:9px;align-items:flex-end;justify-content:center;
+  border-top:5px solid var(--ink);border-radius:3px;
+  transition:left .38s ease;
+}
+.qr-wheel{width:30px;height:30px;border-radius:50%;background:var(--surface);border:2px solid var(--ink);box-shadow:inset 0 0 0 4px var(--accent-soft);}
+.qr-clip{
+  position:absolute;right:9%;top:66px;width:52px;height:28px;border-radius:6px;
+  display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--muted);
+  border:2px dashed var(--muted);opacity:.45;transition:all .2s;
+}
+.qr-clip.on{border:2px solid var(--accent);background:var(--accent);color:var(--surface);opacity:1;}
+
+/* 双包转接台 */
+.seg{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+.seg-btn{
+  font-family:var(--mono);font-size:13px;color:var(--muted);background:var(--surface);
+  border:1px solid var(--line);border-radius:6px;padding:8px 13px;cursor:pointer;
+}
+.seg-btn.is-on{color:var(--surface);background:var(--accent);border-color:var(--accent);}
+.bv-screen{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px;}
+.bv-bay{position:relative;min-height:118px;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;border:1.5px dashed var(--line);border-radius:8px;padding:16px 10px 8px;}
+.bv-bay-label{position:absolute;top:6px;left:10px;font-family:var(--mono);font-size:12.5px;color:var(--muted);letter-spacing:.08em;}
+.bv-float{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;min-width:0;}
+.bv-bat{display:flex;align-items:center;justify-content:center;border:2px solid var(--ink);border-radius:8px;background:var(--accent-soft);font-weight:650;}
+.bv-bat.big{width:158px;height:40px;font-size:14px;}
+.bv-bat.sm{width:64px;height:36px;font-size:13px;}
+.bv-bat.thin{width:96px;height:20px;font-size:13px;border-radius:5px;}
+.bv-adapter{width:86px;height:32px;border:2px dashed var(--accent);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--accent);font-weight:650;}
+.bv-pack{width:98px;height:46px;border:2px solid var(--ink);border-radius:12px 12px 16px 16px;display:flex;align-items:center;justify-content:center;font-size:13px;background:var(--surface-2);}
+.bv-link{width:26px;border-top:2.5px dashed var(--accent);align-self:center;}
+.bv-read{font-family:var(--mono);font-size:14px;color:var(--accent-deep);margin-top:10px;font-weight:700;}
+.bv-note{font-size:13px;color:var(--muted);margin-top:4px;}
+.bv-note.warn{color:var(--warn);}
+
+@media (max-width:520px){
+  .hero h1{font-size:22px;}
+  .mod-head{padding:11px 14px 9px;}
+  .mod-body{padding:12px 14px 14px;}
+}
+</style>
+<style id="recording-agent-mobile-safety">
+/* Component-name-agnostic mobile safety net.
+   Structural guarantees are expressed against CSS Grid/Flex behaviour and
+   generic attribute hooks rather than a fixed class vocabulary, so generating
+   models may invent component names freely for any recording type. */
+*, *::before, *::after { box-sizing: border-box; }
+html { width: 100%; min-width: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { width: 100%; min-width: 0; margin: 0; overflow-wrap: break-word; }
+main, header, footer, nav, section, article, aside, figure, div, ul, ol, li, dl, dd, details { min-width: 0; }
+img, picture, video, canvas, svg { display: block; max-width: 100%; height: auto; }
+pre, code, kbd, samp { max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+h1, h2, h3, h4, h5, h6, p, li, td, th, dt, dd, blockquote, figcaption { overflow-wrap: anywhere; }
+input, textarea, select, button { max-width: 100%; font: inherit; }
+/* Any table gets a scroll container by intent or by generic hook. */
+.table-scroll, .table-wrap, .matrix-wrap, [data-table-scroll], [data-scroll-x] {
+  max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+}
+.table-scroll > table, .table-wrap > table, .matrix-wrap > table,
+[data-table-scroll] > table, [data-scroll-x] > table { margin: 0; }
+/* Numbered step rows: keep body copy out of the counter track. */
+.step-item, [data-step-item] { grid-template-columns: 32px minmax(0, 1fr) !important; }
+.step-item::before, [data-step-item]::before { grid-column: 1 !important; grid-row: 1 !important; }
+.step-item > :empty, [data-step-item] > :empty { display: none !important; }
+.step-item > *, [data-step-item] > * { grid-column: 2 !important; min-width: 0 !important; }
+.data-value, .metric-value, [data-value] { max-width: 100%; font-variant-numeric: tabular-nums; }
+/* A single surviving child of ANY grid spans the full row. Applied to every
+   element that declares a grid, so unknown component names are covered too. */
+[class*="grid"] > :only-child,
+[class*="board"] > :only-child,
+[class*="cluster"] > :only-child,
+[class*="row"] > :only-child,
+[class*="split"] > :only-child,
+[class*="cols"] > :only-child,
+[class*="columns"] > :only-child,
+[class*="layout"] > :only-child,
+[class*="panel"] > :only-child,
+[data-grid] > :only-child,
+[data-cols] > :only-child {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+}
+@media (max-width: 600px) {
+  body { font-size: 14.5px !important; line-height: 1.62 !important; }
+  :where(body > main, body > .report-shell, body > .report, body > .container, body > [data-shell]) {
+    width: calc(100% - 40px) !important;
+    max-width: 100% !important;
+    margin-inline: auto !important;
+  }
+  h1 { font-size: 29px !important; line-height: 1.22 !important; letter-spacing: 0 !important; }
+  h2 { font-size: 22px !important; line-height: 1.3 !important; letter-spacing: 0 !important; }
+  h3 { font-size: 16px !important; line-height: 1.42 !important; letter-spacing: 0 !important; }
+  /* Generic collapse: every multi-column grid becomes single column unless it
+     explicitly opts into staying paired (data-keep-columns) or is a table. */
+  [class*="grid"]:not([data-keep-columns]),
+  [class*="board"]:not([data-keep-columns]),
+  [class*="split"]:not([data-keep-columns]),
+  [class*="cols"]:not([data-keep-columns]),
+  [class*="columns"]:not([data-keep-columns]),
+  [class*="layout"]:not([data-keep-columns]),
+  [data-grid]:not([data-keep-columns]) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  /* Compact numeric clusters may stay two-up, but a trailing odd card must
+     span both columns so no empty half-row is left on narrow screens. */
+  [data-keep-columns] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  [data-keep-columns] > :last-child:nth-child(odd) { grid-column: 1 / -1 !important; }
+  [data-span-all], [data-value-kind="formula"], [data-value-kind="range"] { grid-column: 1 / -1 !important; }
+  /* Horizontal flows become vertical. */
+  [class*="flow"], [class*="chain"], [class*="timeline"] { flex-direction: column !important; }
+  [class*="arrow"] { transform: rotate(90deg); min-height: 16px !important; }
+  table { font-size: 12.5px; }
+  th, td { padding: 9px 8px !important; }
+  nav { max-width: 100%; }
+  nav[data-scrollable] { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; }
+  button, summary, [role="button"] { min-width: 44px; min-height: 44px; }
+  nav a { display: inline-flex; min-width: 44px; min-height: 44px; padding: 6px 10px !important; align-items: center; justify-content: center; font-size: 12.5px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+</style>
+<style id="recording-agent-first-viewport-safety">
+body > :first-child { margin-top: 0 !important; }
+:where(body, body > main, [class*="shell"], [class*="container"]) > :where(
+  [class*="hero"], [class*="cover"], [data-hero]
+):first-child {
+  min-height: auto !important;
+  max-height: none !important;
+  margin-top: 0 !important;
+  padding-top: min(40px, 8vw) !important;
+}
+@media (max-width: 600px) {
+  :where(body, body > main, [class*="shell"], [class*="container"]) > :where(
+    [class*="hero"], [class*="cover"], [data-hero]
+  ):first-child { padding-top: 20px !important; }
+}
+</style>
+<style>.mod-body p b.key{color:var(--accent);font-weight:650;}</style></head>
+<body>
+<div class="page">
+<!-- 首屏 -->
+<header class="hero">
+<div class="hero-sheet">
+<span>园林产品线 · 样机评审纪要</span>
+<span>TOOLS / GARDEN</span>
+</div>
+<h1>旋耕机样机评审：早出样，渲染先行</h1>
+<p class="lede">样机怎么改、科隆怎么赶、电池平台与园林新品怎么扩——一次评审会定下三条线。</p>
+<div class="hero-tags">
+<span>样机定案</span><span>渲染先行</span><span>平台拓展</span>
+</div>
+<figure class="hero-fig" data-visual-design="侧视单线勾出机身、手把、行走轮与旋耕刀，地面虚线定位" data-visual-id="hero-machine" data-visual-relation="点明本次评审对象是旋耕机整机样机" data-visual-source="今天几个机器，一个旋耕机" data-visual-title="旋耕机侧视线稿" data-visual-type="示意插画｜侧视单线勾机身、手把、行走轮与旋耕刀">
+<svg aria-label="旋耕机侧视线稿" height="224" role="img" viewBox="0 0 400 224" width="400">
+<rect fill="none" height="216" stroke="var(--line)" stroke-width="1" width="392" x="4" y="4"></rect>
+<line stroke="var(--muted)" stroke-dasharray="6 5" stroke-width="1" x1="20" x2="380" y1="190" y2="190"></line>
+<rect fill="var(--accent-soft)" height="54" rx="8" stroke="var(--ink)" stroke-width="1.6" width="136" x="66" y="100"></rect>
+<rect fill="var(--accent-soft)" height="54" rx="8" stroke="var(--ink)" stroke-width="1.6" width="118" x="202" y="100"></rect>
+<line stroke="var(--ink)" stroke-width="2" x1="300" x2="346" y1="102" y2="52"></line>
+<line stroke="var(--ink)" stroke-linecap="round" stroke-width="5" x1="329" x2="363" y1="67" y2="36"></line>
+<circle cx="120" cy="168" fill="var(--surface)" r="20" stroke="var(--ink)" stroke-width="1.8"></circle>
+<circle cx="120" cy="168" fill="var(--accent-soft)" r="7" stroke="var(--ink)" stroke-width="1.4"></circle>
+<circle cx="272" cy="168" fill="var(--surface)" r="20" stroke="var(--ink)" stroke-width="1.8"></circle>
+<circle cx="272" cy="168" fill="var(--accent-soft)" r="7" stroke="var(--ink)" stroke-width="1.4"></circle>
+<circle cx="338" cy="162" fill="none" r="6" stroke="var(--accent)" stroke-width="2"></circle>
+<path d="M338 162 q16 6 13 28" fill="none" stroke="var(--accent)" stroke-width="2.2"></path>
+<path d="M338 162 q-2 16 10 30" fill="none" stroke="var(--accent)" stroke-width="2.2"></path>
+<line stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="1" x1="262" x2="262" y1="72" y2="98"></line>
+<text fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle" x="262" y="64">公用后节</text>
+<line stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="1" x1="100" x2="114" y1="200" y2="184"></line>
+<text fill="var(--ink)" font-size="13" text-anchor="middle" x="84" y="212">快拆轮</text>
+<line stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="1" x1="352" x2="344" y1="204" y2="190"></line>
+<text fill="var(--ink)" font-size="13" text-anchor="middle" x="356" y="214">旋耕刀</text>
+</svg>
+</figure>
+</header>
+<!-- PART 01 -->
+<section class="part">
+<header class="part-head">
+<span class="part-no">PART 01</span>
+<h2>样机定案：这台旋耕机改哪里</h2>
+<p class="part-sub">后节公用是底座，前节与手感按工单改。</p>
+</header>
+<div class="mod">
+<div class="mod-head"><span class="mod-no">M1 · STRUCTURE</span><h3>后节公用拆不开，小系列等弹簧线</h3></div>
+<div class="mod-body">
+<p>后节机身几款共用、一模一样，里面一根电线拉通，所以前段拆不下来。</p>
+<p>想出短包装的小系列，方向是把电线换成能缩短拉长的弹簧线——线牢不牢靠还没验证，先头脑风暴。</p>
+<figure data-visual-design="侧视分色两节、内部电线虚线贯通，交界处竖标拆不开，下组弹簧线缩短/拉伸" data-visual-id="machine-structure" data-visual-relation="后节公用、一根电线拉通所以拆不开，改弹簧线才能做小系列" data-visual-source="后面这一节是公用的，一模一样；里面是一根电线拉通了；弹簧线缩短拉长，线不牢靠" data-visual-title="整机结构：公用后节与弹簧线方向" data-visual-type="结构剖面示意｜侧视分色两节＋内部电线虚线贯通＋交界竖标">
+<svg aria-label="后节公用与弹簧线示意" height="310" role="img" viewBox="0 0 380 310" width="380">
+<text fill="var(--warn)" font-size="13" font-weight="700" text-anchor="middle" x="176" y="58">拆不开</text>
+<line stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="2" x1="176" x2="176" y1="66" y2="140"></line>
+<rect fill="var(--accent-soft)" height="56" rx="6" stroke="var(--ink)" stroke-width="1.6" width="148" x="28" y="76"></rect>
+<rect fill="var(--accent-soft)" height="56" rx="6" stroke="var(--ink)" stroke-width="1.6" width="176" x="176" y="76"></rect>
+<text fill="var(--ink)" font-size="13" text-anchor="middle" x="102" y="100">前节·单独开模</text>
+<text fill="var(--ink)" font-size="14" font-weight="700" text-anchor="middle" x="264" y="100">公用后节</text>
+<line stroke="var(--warn)" stroke-dasharray="6 4" stroke-width="2" x1="48" x2="332" y1="118" y2="118"></line>
+<circle cx="48" cy="118" fill="var(--warn)" r="3"></circle><circle cx="332" cy="118" fill="var(--warn)" r="3"></circle>
+<line stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="1" x1="190" x2="190" y1="122" y2="150"></line>
+<text fill="var(--warn)" font-size="13" text-anchor="middle" x="190" y="164">内部一根电线拉通</text>
+<circle cx="90" cy="170" fill="var(--surface)" r="16" stroke="var(--ink)" stroke-width="1.6"></circle>
+<circle cx="90" cy="170" fill="var(--accent-soft)" r="5" stroke="var(--ink)" stroke-width="1.2"></circle>
+<circle cx="290" cy="170" fill="var(--surface)" r="16" stroke="var(--ink)" stroke-width="1.6"></circle>
+<circle cx="290" cy="170" fill="var(--accent-soft)" r="5" stroke="var(--ink)" stroke-width="1.2"></circle>
+<line stroke="var(--muted)" stroke-dasharray="6 5" stroke-width="1" x1="20" x2="360" y1="192" y2="192"></line>
+<line stroke="var(--line)" stroke-width="1" x1="20" x2="360" y1="225" y2="225"></line>
+<text fill="var(--ink)" font-size="14" font-weight="700" x="28" y="252">方向：把电线换成弹簧线</text>
+<text fill="var(--muted)" font-size="13" text-anchor="middle" x="104" y="272">缩短</text>
+<path d="M56 288 l12 -12 l12 24 l12 -24 l12 24 l12 -24 l12 24 l12 -12" fill="none" stroke="var(--accent)" stroke-width="2.4"></path>
+<line stroke="var(--muted)" stroke-width="1.6" x1="168" x2="210" y1="288" y2="288"></line>
+<path d="M168 288 l7 -4 v8 z" fill="var(--muted)"></path>
+<path d="M210 288 l-7 -4 v8 z" fill="var(--muted)"></path>
+<text fill="var(--muted)" font-size="13" text-anchor="middle" x="276" y="272">拉长</text>
+<path d="M226 288 l20 -10 l20 20 l20 -20 l20 20 l20 -10" fill="none" stroke="var(--accent)" stroke-width="2.4"></path>
+</svg>
+<figcaption>弹簧线能缩短拉长，是节段拆装改款的关键方向；线牢靠性尚未确认，需先验证再定小系列。</figcaption>
+</figure>
+<div class="head-row" data-grid="">
+<div class="head-card">
+<svg aria-hidden="true" height="60" viewBox="0 0 60 60" width="60">
+<line stroke="var(--ink)" stroke-width="2" x1="30" x2="30" y1="52" y2="18"></line>
+<path d="M16 18 Q30 4 44 18" fill="none" stroke="var(--accent)" stroke-width="2.5"></path>
+</svg>
+<em>一个朝天</em>
+</div>
+<div class="head-neq">接口不一样<br>对插接不上</div>
+<div class="head-card">
+<svg aria-hidden="true" height="60" viewBox="0 0 60 60" width="60">
+<line stroke="var(--ink)" stroke-width="2" x1="30" x2="30" y1="8" y2="42"></line>
+<circle cx="30" cy="48" fill="var(--accent-soft)" r="7" stroke="var(--ink)" stroke-width="2"></circle>
+<line stroke="var(--muted)" stroke-dasharray="4 3" stroke-width="1.5" x1="12" x2="48" y1="58" y2="58"></line>
+</svg>
+<em>一个朝地</em>
+</div>
+</div>
+</div>
+</div>
+<div class="mod">
+<div class="mod-head"><span class="mod-no">M2 · WORK ORDER</span><h3>本轮工单：轮子已改，手感还要修</h3></div>
+<div class="mod-body">
+<p>外观第一轮看不出什么，先把干涉、倒角这些干掉；轮子和板子已经改完，手感细节开一张工单。</p>
+<figure data-visual-design="已完成/要调整/下一方案三栏票据式工单，状态色点分组" data-visual-id="change-order" data-visual-relation="本轮评审产出的调整项按完成状态分组跟踪" data-visual-source="轮子直径改大3毫米厚度加2毫米；手握位置要调整；辅助轮下一个方案；铝板搞成三节伸缩折叠" data-visual-title="样机调整工单看板" data-visual-type="工单看板｜三栏票据式工单按完成状态分组">
+<div class="orders" data-grid="">
+<div class="order o-done">
+<h4><span class="dot dot-done"></span>已改完</h4>
+<ul>
+<li>板子方案改平，旋的地方没缝了</li>
+<li>轮子直径加大 3 毫米、厚度加 2 毫米</li>
+<li>内窗角落延长，成本没有失控</li>
+</ul>
+</div>
+<div class="order o-todo">
+<h4><span class="dot dot-todo"></span>要调整</h4>
+<ul>
+<li>不要倒角、不出干涉，早点干</li>
+<li>手柄握持位置重新调</li>
+<li>触板粗糙，打磨光滑</li>
+<li>外形再缩一点，半径微调</li>
+<li>外观试做：加长 50、再翘一点点</li>
+<li>夹头美纹线改不锈钢或镀铬</li>
+</ul>
+</div>
+<div class="order o-next">
+<h4><span class="dot dot-next"></span>下一方案</h4>
+<ul>
+<li>辅助轮跟不上，下个方案再改</li>
+<li>铝板改三节伸缩折叠，包装省事</li>
+<li>后节继续共用，前节单独开模（拖把、洗地）</li>
+</ul>
+</div>
+</div>
+<figcaption>外观大差不差即可，老板只叮嘱成本别搞太高；造型好坏各人有各人审美。</figcaption>
+</figure>
+<figure data-visual-design="槽轨滑块推进/拆出，方向夹开关控制能否滑出，受阻时抖动提示" data-visual-id="quick-release-demo" data-visual-relation="安装沿槽滑入推进即可，拆出必须先装方向夹" data-visual-source="快拆，推一下就出来；从这边塞，沿槽滑进去推进去；得要方向夹才能滑出去" data-visual-title="快拆轮操作台（交互示例）" data-visual-type="交互原型 Demo｜槽轨滑块＋方向夹开关，受阻抖动提示">
+<div class="demo">
+<div class="qr-stage">
+<div class="qr-clip" id="qrClip">方向夹</div>
+<div class="qr-rail"><span class="qr-slot"></span></div>
+<div class="qr-slider" id="qrSlider"><i class="qr-wheel"></i><i class="qr-wheel"></i></div>
+</div>
+<div class="demo-msg" id="qrMsg">轮组已在轨上 · 试试能不能直接拆出</div>
+<div class="demo-btns">
+<button class="btn" id="qrIn">推入安装</button>
+<button class="btn" id="qrOut">推出拆卸</button>
+<button class="btn" id="qrClipBtn">装上方向夹</button>
+</div>
+<p class="demo-hint">规则：装——沿槽滑入、推进卡位，捏不捏都行；拆——先装方向夹才滑得出。</p>
+</div>
+</figure>
+</div>
+</div>
+<div class="mod">
+<div class="mod-head"><span class="mod-no">M3 · BATTERY FIT</span><h3>电池包四品牌通换，独立版就为换包</h3></div>
+<div class="mod-body">
+<p>独立版的目的就是换电池包：得伟的要能换，美沃奇的也要。这四家在欧洲量都大，麦太保那款一年 8 到 10 万个包。</p>
+<figure data-visual-design="接口座居左引虚线，扇形连右侧四品牌电池包" data-visual-id="battery-platform" data-visual-relation="独立版目的就是换电池包，四品牌客人在欧洲量都大" data-visual-source="能换得伟的、美沃奇也要；美沃奇得伟牧田麦太保，欧洲量很大" data-visual-title="电池平台四品牌兼容" data-visual-type="接口兼容图｜接口座居左虚线扇形连四品牌电池包">
+<svg aria-label="四品牌电池包兼容图" height="250" role="img" viewBox="0 0 380 250" width="380">
+<text fill="var(--ink)" font-size="13" text-anchor="middle" x="63" y="88">机器接口</text>
+<rect fill="var(--accent-soft)" height="58" rx="6" stroke="var(--ink)" stroke-width="1.6" width="74" x="26" y="96"></rect>
+<rect fill="var(--accent)" height="26" rx="3" stroke="var(--ink)" stroke-width="1.2" width="16" x="86" y="112"></rect>
+<path d="M100 125 C 150 125 160 42 210 42" fill="none" stroke="var(--accent)" stroke-dasharray="5 4" stroke-width="1.5"></path>
+<path d="M100 125 C 150 125 160 98 210 98" fill="none" stroke="var(--accent)" stroke-dasharray="5 4" stroke-width="1.5"></path>
+<path d="M100 125 C 150 125 160 154 210 154" fill="none" stroke="var(--accent)" stroke-dasharray="5 4" stroke-width="1.5"></path>
+<path d="M100 125 C 150 125 160 210 210 210" fill="none" stroke="var(--accent)" stroke-dasharray="5 4" stroke-width="1.5"></path>
+<rect fill="var(--surface)" height="40" rx="8" stroke="var(--ink)" stroke-width="1.6" width="140" x="210" y="22"></rect>
+<rect fill="var(--accent-soft)" height="8" rx="2" stroke="var(--line)" stroke-width="1" width="26" x="214" y="27"></rect>
+<text fill="var(--ink)" font-size="14" font-weight="700" text-anchor="middle" x="280" y="47">美沃奇</text>
+<rect fill="var(--surface)" height="40" rx="8" stroke="var(--ink)" stroke-width="1.6" width="140" x="210" y="78"></rect>
+<rect fill="var(--accent-soft)" height="8" rx="2" stroke="var(--line)" stroke-width="1" width="26" x="214" y="83"></rect>
+<text fill="var(--ink)" font-size="14" font-weight="700" text-anchor="middle" x="280" y="103">得伟</text>
+<rect fill="var(--surface)" height="40" rx="8" stroke="var(--ink)" stroke-width="1.6" width="140" x="210" y="134"></rect>
+<rect fill="var(--accent-soft)" height="8" rx="2" stroke="var(--line)" stroke-width="1" width="26" x="214" y="139"></rect>
+<text fill="var(--ink)" font-size="14" font-weight="700" text-anchor="middle" x="280" y="159">牧田</text>
+<rect fill="var(--surface)" height="40" rx="8" stroke="var(--ink)" stroke-width="1.6" width="140" x="210" y="190"></rect>
+<rect fill="var(--accent-soft)" height="8" rx="2" stroke="var(--line)" stroke-width="1" width="26" x="214" y="195"></rect>
+<text fill="var(--ink)" font-size="14" font-weight="700" text-anchor="middle" x="280" y="215">麦太保</text>
+</svg>
+<figcaption>麦太保的开上盖方案已在推进，那款包年量 8–10 万，足以说明换包平台的分量。</figcaption>
+</figure>
+</div>
+</div>
+</section>
+<!-- PART 02 -->
+<section class="part">
+<header class="part-head">
+<span class="part-no">PART 02</span>
+<h2>节奏打法：早点出样，渲染先行</h2>
+<p class="part-sub">模具今年备好，渲染先于实物走到客人面前。</p>
+</header>
+<div class="mod">
+<div class="mod-head"><span class="mod-no">M4 · SCHEDULE</span><h3>科隆展只有 5 天缓冲，模具今年备好</h3></div>
+<div class="mod-body">
+<p>老胡说这两年都是扩品阶段，东西要早点出来，别像其他产品搞来搞去。手板带去科隆没地方用，客人要的是能上手测试的实物样机。</p>
+<figure data-visual-design="日期刻度轴＋三个节点卡，样机到展与开展间隔高亮" data-visual-id="cologne-timeline" data-visual-relation="样机需在开展前 5 天到德国，缓冲极小" data-visual-source="3月15就开展了，可能3月10号样机就要到那边" data-visual-title="科隆展时间条" data-visual-type="刻度时间条｜日期轴＋节点卡，5 天间隔高亮">
+<svg aria-label="科隆展时间条" height="170" role="img" viewBox="0 0 420 170" width="420">
+<line stroke="var(--ink)" stroke-width="2" x1="28" x2="396" y1="105" y2="105"></line>
+<path d="M396 105 l-9 -5 v10 z" fill="var(--ink)"></path>
+<line stroke="var(--muted)" stroke-width="1.2" x1="48" x2="48" y1="101" y2="109"></line>
+<line stroke="var(--muted)" stroke-width="1.2" x1="128" x2="128" y1="101" y2="109"></line>
+<line stroke="var(--muted)" stroke-width="1.2" x1="208" x2="208" y1="101" y2="109"></line>
+<line stroke="var(--muted)" stroke-width="1.2" x1="288" x2="288" y1="101" y2="109"></line>
+<line stroke="var(--muted)" stroke-width="1.2" x1="368" x2="368" y1="101" y2="109"></line>
+<circle cx="78" cy="105" fill="var(--surface)" r="5" stroke="var(--accent)" stroke-width="2"></circle>
+<rect fill="var(--surface)" height="46" rx="6" stroke="var(--line)" stroke-width="1.4" width="96" x="30" y="34"></rect>
+<text fill="var(--muted)" font-size="13" text-anchor="middle" x="78" y="54">今年内</text>
+<text fill="var(--ink)" font-size="13.5" font-weight="700" text-anchor="middle" x="78" y="72">模具备好</text>
+<line stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="1" x1="78" x2="78" y1="80" y2="99"></line>
+<circle cx="251" cy="105" fill="var(--accent)" r="6"></circle>
+<rect fill="var(--surface)" height="50" rx="6" stroke="var(--accent)" stroke-width="1.6" width="110" x="196" y="26"></rect>
+<text fill="var(--ink)" font-size="15" font-weight="700" text-anchor="middle" x="251" y="48">3月10</text>
+<text fill="var(--ink)" font-size="13" text-anchor="middle" x="251" y="68">样机运抵</text>
+<line stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="1" x1="251" x2="251" y1="76" y2="98"></line>
+<circle cx="361" cy="105" fill="var(--surface)" r="6" stroke="var(--accent)" stroke-width="2"></circle>
+<rect fill="var(--surface)" height="50" rx="6" stroke="var(--line)" stroke-width="1.4" width="90" x="316" y="26"></rect>
+<text fill="var(--ink)" font-size="15" font-weight="700" text-anchor="middle" x="361" y="48">3月15</text>
+<text fill="var(--ink)" font-size="13" text-anchor="middle" x="361" y="68">科隆开展</text>
+<line stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="1" x1="361" x2="361" y1="76" y2="98"></line>
+<rect fill="var(--accent-soft)" height="22" rx="4" width="104" x="252" y="114"></rect>
+<text fill="var(--accent-deep)" font-size="13" font-weight="700" text-anchor="middle" x="304" y="129">间隔仅5天</text>
+</svg>
+<figcaption>示意图，节点位置未按实际时间比例；样机 3 月 10 运抵、3 月 15 开展，缓冲只有 5 天。</figcaption>
+</figure>
+<figure data-visual-design="琥珀色警示框内三节点箭头链" data-visual-id="fair-warning" data-visual-relation="其他产品上交会后没赶上小量产，客人来了没东西做——本产品要避免" data-visual-source="秋交会、春交会搞上去了，马上要准备小量产；有客人来，还没有东西能做" data-visual-title="交会节奏的前车之鉴" data-visual-type="警示链｜琥珀框三节点箭头链">
+<div class="warn-chain">
+<div class="wc-step"><b>交会亮相</b><span>秋交 / 春交会推上去</span></div>
+<div class="wc-arrow">→</div>
+<div class="wc-step"><b>小量产没跟上</b><span>供货掉链子</span></div>
+<div class="wc-arrow">→</div>
+<div class="wc-step"><b>客人来了没货</b><span>机会白白错过</span></div>
+</div>
+<figcaption>所以计划是今年把模具备好，别再重演这个节奏。</figcaption>
+</figure>
+</div>
+</div>
+<div class="mod">
+<div class="mod-head"><span class="mod-no">M5 · RENDER FIRST</span><h3>渲染先行：客人看到自己的牌子才选</h3></div>
+<div class="mod-body">
+<p>打法是<b class="key">整个系列一起渲染</b>，让大客户提早选型。客人看到挂自己牌子、配好色的东西，才会觉得"我们家还欠这个产品"——想的都要给你买。</p>
+<p>27 年推俄罗斯头号客户（远东头一号）：全俄语、按他的颜色配，告诉他明年 3 月 OK、27 年能卖。<b class="key">排名前五的大客户全干一遍</b>，韩国客人也直接整上去。</p>
+<p>不讲单台价格，讲整个系列——<b class="key">牧田那单电池包贵 20 来块、8 个工厂对比完还是选我们</b>，客人看中了价格都不谈。老客户千品开了一代，今年接着搞二代。</p>
+<figure data-visual-design="横向五节点箭头链，末节点实色强调" data-visual-id="render-chain" data-visual-relation="渲染系列图是 27 年大客户选型推售的前置链路" data-visual-source="渲染过来告诉他计划在这里，只要不走样就完事了；27年我能推他" data-visual-title="渲染先行五步链" data-visual-type="步骤链｜横向五节点箭头链，末节点实色强调">
+<svg aria-label="渲染先行五步链" height="150" role="img" viewBox="0 0 420 150" width="420">
+<text fill="var(--muted)" font-family="var(--mono)" font-size="13" text-anchor="middle" x="54" y="40">01</text>
+<text fill="var(--muted)" font-family="var(--mono)" font-size="13" text-anchor="middle" x="132" y="40">02</text>
+<text fill="var(--muted)" font-family="var(--mono)" font-size="13" text-anchor="middle" x="210" y="40">03</text>
+<text fill="var(--muted)" font-family="var(--mono)" font-size="13" text-anchor="middle" x="288" y="40">04</text>
+<text fill="var(--muted)" font-family="var(--mono)" font-size="13" text-anchor="middle" x="366" y="40">05</text>
+<rect fill="var(--surface)" height="48" rx="6" stroke="var(--ink)" stroke-width="1.5" width="68" x="20" y="52"></rect>
+<text fill="var(--ink)" font-size="13" text-anchor="middle" x="54" y="70">白模</text>
+<text fill="var(--ink)" font-size="13" text-anchor="middle" x="54" y="88">功能样</text>
+<path d="M88 76 h8 M92 72 l4 4 l-4 4" fill="none" stroke="var(--muted)" stroke-width="1.8"></path>
+<rect fill="var(--surface)" height="48" rx="6" stroke="var(--ink)" stroke-width="1.5" width="68" x="98" y="52"></rect>
+<text fill="var(--ink)" font-size="13" text-anchor="middle" x="132" y="80">方总签字</text>
+<path d="M166 76 h8 M170 72 l4 4 l-4 4" fill="none" stroke="var(--muted)" stroke-width="1.8"></path>
+<rect fill="var(--surface)" height="48" rx="6" stroke="var(--ink)" stroke-width="1.5" width="68" x="176" y="52"></rect>
+<text fill="var(--ink)" font-size="13" text-anchor="middle" x="210" y="80">渲染全系</text>
+<path d="M244 76 h8 M248 72 l4 4 l-4 4" fill="none" stroke="var(--muted)" stroke-width="1.8"></path>
+<rect fill="var(--surface)" height="48" rx="6" stroke="var(--ink)" stroke-width="1.5" width="68" x="254" y="52"></rect>
+<text fill="var(--ink)" font-size="13" text-anchor="middle" x="288" y="70">导进PPT</text>
+<text fill="var(--ink)" font-size="13" text-anchor="middle" x="288" y="88">给销售</text>
+<path d="M322 76 h8 M326 72 l4 4 l-4 4" fill="none" stroke="var(--muted)" stroke-width="1.8"></path>
+<rect fill="var(--accent)" height="48" rx="6" stroke="var(--accent)" stroke-width="1.5" width="68" x="332" y="52"></rect>
+<text fill="var(--surface)" font-size="13" text-anchor="middle" x="366" y="70">客人选型</text>
+<text fill="var(--surface)" font-size="13" text-anchor="middle" x="366" y="88">27年推售</text>
+</svg>
+<figcaption>白模定外观、功能样定功能，方总签了其他部门跟着确认；渲染图交给王喜做，导进方总的 PPT，明年才有卖出去的希望。</figcaption>
+</figure>
+</div>
+</div>
+</section>
+<!-- PART 03 -->
+<section class="part">
+<header class="part-head">
+<span class="part-no">PART 03</span>
+<h2>电池平台：40V 与 20V 怎么通用</h2>
+<p class="part-sub">一切围绕"包要通用"展开。</p>
+</header>
+<div class="mod">
+<div class="mod-head"><span class="mod-no">M6 · DUAL PACK</span><h3>40V 双包转接：一款模块三种供电</h3></div>
+<div class="mod-body">
+<p>40 伏现在卖不动，但客人都认这是趋势，量起不来；量大要靠跟 20 伏通用。转接座做成可插拔模块，模具只多开这一块，成本不高，渲染多几个给客人选。</p>
+<figure data-visual-design="模式切换按钮，槽位电池包组合与输出读数实时变化" data-visual-id="dual-voltage-demo" data-visual-relation="40V单包直插 / 双20V经转接座串联 / 背包假包三种供电方式" data-visual-source="两个20伏插到插座上通到40伏通道；客人用背包电池就一个假包插上去" data-visual-title="40V/20V 双包转接模块（交互示例）" data-visual-type="交互原型 Demo｜模式切换＋槽位电池组合实时变化">
+<div class="demo">
+<div class="seg">
+<button class="seg-btn is-on" data-mode="v40">40V 单包</button>
+<button class="seg-btn" data-mode="v20">双 20V 转接</button>
+<button class="seg-btn" data-mode="pack">背包假包</button>
+</div>
+<div class="bv-screen">
+<div class="bv-bay"><span class="bv-bay-label">机器供电口 · 示例</span>
+<div class="bv-float" id="bvFloat"></div>
+</div>
+<div class="bv-read" id="bvRead"></div>
+<div class="bv-note" id="bvNote"></div>
+</div>
+</div>
+</figure>
+<p>双包方案的短板先说清：两安时只能干六七分钟，一包先没电两包都停。先当 ID 给客人分享，代表 40 伏系列的方向，三并的包万一客人用也兼容。</p>
+</div>
+</div>
+<div class="mod">
+<div class="mod-head"><span class="mod-no">M7 · LESSON</span><h3>双压包教训：两排电芯必须串联</h3></div>
+<div class="mod-body">
+<p>以前公司做过双压包：同一个包靠插件座端子切 40 伏 / 20 伏。踩过的坑是没做串联、只用了单排双并——40 伏时只有一半电芯在耗，包很快坏。</p>
+<p>大业、明磊都搞了双压包专利，我们要做得更好；现在的 40 伏和 20 伏接口防呆、不能互插，做转接要先守住这条。</p>
+<figure data-visual-design="双排电芯剖视对比，坏方案标持续耗损" data-visual-id="dual-voltage-lesson" data-visual-relation="没串、单排双并只有一半电芯在耗，电池包很快坏；两排串联才正常" data-visual-source="它没串，用了单排双并，一半电芯老是在用，电池包就坏掉了" data-visual-title="双压包教训：必须双排串联" data-visual-type="结构对比示意｜双排电芯剖视对比，坏方案标持续耗损">
+<svg aria-label="双压包串联对比" height="272" role="img" viewBox="0 0 380 272" width="380">
+<text fill="var(--warn)" font-size="13" font-weight="700" x="34" y="18">旧坑：单排双并、没有串联</text>
+<rect fill="var(--surface-2)" height="72" rx="8" stroke="var(--ink)" stroke-width="1.5" width="312" x="34" y="28"></rect>
+<g>
+<rect fill="var(--warn)" height="22" opacity=".55" rx="3" stroke="var(--warn)" stroke-width="1.4" width="26" x="54" y="40"></rect>
+<rect fill="var(--warn)" height="22" opacity=".55" rx="3" stroke="var(--warn)" stroke-width="1.4" width="26" x="90" y="40"></rect>
+<rect fill="var(--warn)" height="22" opacity=".55" rx="3" stroke="var(--warn)" stroke-width="1.4" width="26" x="126" y="40"></rect>
+<rect fill="var(--warn)" height="22" opacity=".55" rx="3" stroke="var(--warn)" stroke-width="1.4" width="26" x="162" y="40"></rect>
+<rect fill="var(--warn)" height="22" opacity=".55" rx="3" stroke="var(--warn)" stroke-width="1.4" width="26" x="198" y="40"></rect>
+<rect fill="var(--warn)" height="22" opacity=".55" rx="3" stroke="var(--warn)" stroke-width="1.4" width="26" x="234" y="40"></rect>
+<rect fill="var(--warn)" height="22" opacity=".55" rx="3" stroke="var(--warn)" stroke-width="1.4" width="26" x="270" y="40"></rect>
+<rect fill="var(--warn)" height="22" opacity=".55" rx="3" stroke="var(--warn)" stroke-width="1.4" width="26" x="306" y="40"></rect>
+</g>
+<g opacity=".55">
+<rect fill="var(--line)" height="22" rx="3" width="26" x="54" y="68"></rect>
+<rect fill="var(--line)" height="22" rx="3" width="26" x="90" y="68"></rect>
+<rect fill="var(--line)" height="22" rx="3" width="26" x="126" y="68"></rect>
+<rect fill="var(--line)" height="22" rx="3" width="26" x="162" y="68"></rect>
+<rect fill="var(--line)" height="22" rx="3" width="26" x="198" y="68"></rect>
+<rect fill="var(--line)" height="22" rx="3" width="26" x="234" y="68"></rect>
+<rect fill="var(--line)" height="22" rx="3" width="26" x="270" y="68"></rect>
+<rect fill="var(--line)" height="22" rx="3" width="26" x="306" y="68"></rect>
+</g>
+<text fill="var(--warn)" font-size="13" text-anchor="middle" x="190" y="120">只有一排在耗 → 包很快坏</text>
+<text fill="var(--ok)" font-size="13" font-weight="700" x="34" y="150">本案：两排串联</text>
+<rect fill="var(--surface-2)" height="78" rx="8" stroke="var(--ink)" stroke-width="1.5" width="312" x="34" y="160"></rect>
+<g>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="54" y="172"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="90" y="172"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="126" y="172"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="162" y="172"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="198" y="172"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="234" y="172"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="270" y="172"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="306" y="172"></rect>
+</g>
+<g>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="54" y="206"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="90" y="206"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="126" y="206"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="162" y="206"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="198" y="206"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="234" y="206"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="270" y="206"></rect>
+<rect fill="var(--accent-soft)" height="22" rx="3" stroke="var(--accent)" stroke-width="1.4" width="26" x="306" y="206"></rect>
+</g>
+<path d="M332 183 C 348 190, 348 202, 332 206 L 60 206 C 48 206, 48 210, 54 216" fill="none" stroke="var(--accent)" stroke-width="2"></path>
+<text fill="var(--ok)" font-size="13" text-anchor="middle" x="190" y="256">两排轮流同耗 → 寿命正常</text>
+</svg>
+<figcaption>端子切电压的双压包思路各家都试过，前案毛病出在只用单层；本案靠转接座换电压，包本身两排必须串联。</figcaption>
+</figure>
+</div>
+</div>
+<div class="mod">
+<div class="mod-head"><span class="mod-no">M8 · 16V BET</span><h3>押注 16V：小包带不动，双并都卖</h3></div>
+<div class="mod-body">
+<p>16 伏明年强推，增长点压在这里。落地前提是想清楚包和机器怎么配，样机照着优秀的抄，不拍脑袋。</p>
+<div class="plat-grid" data-grid="">
+<div class="plat">
+<h5>为什么押</h5>
+<p>电锤二代三代一起投，多八九万块钱，换同市场有备选——一代火了没备选只能别家独销，波兰那边已经互相冲得头疼。</p>
+<p>美沃奇一直干 12 伏和 18 伏，12 伏这档肯定要干。</p>
+</div>
+<div class="plat">
+<h5>怎么落地</h5>
+<p>小包（单并）功率不够，带不动 8 节电芯 4.0 的大机器；拉不起来客人就会买大包——单并变双并都卖起来。</p>
+<p>无极耳 18650 已带起明显趋势，价格更贵；把手开槽适配、控制器跟着变；买美沃奇样机照抄——它 27 年百分百上园林，可能配轻便型。</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- PART 04 -->
+<section class="part">
+<header class="part-head">
+<span class="part-no">PART 04</span>
+<h2>新品线：园林往下怎么铺</h2>
+<p class="part-sub">每个系列都能装进后节共用的平台。</p>
+</header>
+<div class="mod">
+<div class="mod-head"><span class="mod-no">M9 · SNOW &amp; LINEUP</span><h3>雪铲痛点在生锈，园林全系要铺开</h3></div>
+<div class="mod-body">
+<p>扫雪机的老痛点：电机用一次就废，一个冬天过完机器没了——枪管没封闭，雪水进去。明年项目把密封加进去。</p>
+<figure data-visual-design="雪铲线稿＋锈蚀点与水汽箭头" data-visual-id="snow-rust" data-visual-relation="电机不封闭、雪水侵入生锈，用一次就废" data-visual-source="电机用一次就废了，肯定是生锈的问题，一个冬天过完没了，枪都没有封闭的" data-visual-title="扫雪机电锈痛点" data-visual-type="痛点示意｜雪铲线稿＋锈蚀点与水汽箭头">
+<svg aria-label="扫雪机生锈痛点" height="252" role="img" viewBox="0 0 380 252" width="380">
+<line stroke="var(--ink)" stroke-width="2.2" x1="58" x2="112" y1="52" y2="132"></line>
+<line stroke="var(--ink)" stroke-linecap="round" stroke-width="6" x1="50" x2="66" y1="44" y2="58"></line>
+<rect fill="var(--accent-soft)" height="44" rx="8" stroke="var(--ink)" stroke-width="1.6" width="130" x="104" y="124"></rect>
+<line stroke="var(--ink)" stroke-width="2" x1="170" x2="196" y1="168" y2="182"></line>
+<circle cx="196" cy="196" fill="var(--surface)" r="18" stroke="var(--ink)" stroke-width="1.8"></circle>
+<circle cx="196" cy="196" fill="var(--accent-soft)" r="5" stroke="var(--ink)" stroke-width="1.3"></circle>
+<path d="M226 148 C284 144 320 168 334 200 L240 202 C232 184 226 166 226 148 Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.8"></path>
+<rect fill="var(--surface)" height="24" rx="4" stroke="var(--warn)" stroke-width="1.8" width="46" x="120" y="134"></rect>
+<circle cx="128" cy="142" fill="var(--warn)" opacity=".85" r="3"></circle>
+<circle cx="138" cy="152" fill="var(--warn)" opacity=".85" r="4"></circle>
+<circle cx="154" cy="141" fill="var(--warn)" opacity=".85" r="3"></circle>
+<circle cx="147" cy="155" fill="var(--warn)" opacity=".85" r="2.5"></circle>
+<text fill="var(--warn)" font-size="13" font-weight="700" text-anchor="middle" x="143" y="118">电机（未封闭）</text>
+<line stroke="var(--warn)" stroke-dasharray="3 3" stroke-width="1" x1="152" x2="208" y1="136" y2="112"></line>
+<text fill="var(--warn)" font-size="13" font-weight="700" x="252" y="110">用一次就废</text>
+<path d="M30 214 q15 -8 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0" fill="none" stroke="var(--muted)" stroke-width="1.5"></path>
+<line stroke="var(--warn)" stroke-width="2" x1="252" x2="252" y1="232" y2="212"></line>
+<path d="M252 212 l-4 7 h8 z" fill="var(--warn)"></path>
+<line stroke="var(--warn)" stroke-width="2" x1="286" x2="286" y1="232" y2="214"></line>
+<path d="M286 214 l-4 7 h8 z" fill="var(--warn)"></path>
+<text fill="var(--warn)" font-size="13" text-anchor="middle" x="270" y="248">雪水侵入</text>
+</svg>
+<figcaption>都是水扫雪，密封必须当成明年项目的硬指标考虑进去。</figcaption>
+</figure>
+<p>园林一条条铺：链锯、长杆、绿篱机各成一个系列，绿篱机往上走；吹风机改装吹风帘（鼓风机）；微耕机这个头能装上就做，先出功能样；小型雪铲带方向。</p>
+<div class="lineup">
+<span><b>01</b>链锯系</span>
+<span><b>02</b>长杆系</span>
+<span><b>03</b>绿篱机系</span>
+<span><b>04</b>鼓风机改风帘</span>
+<span><b>05</b>微耕机功能样</span>
+<span><b>06</b>小型雪铲</span>
+</div>
+<p>长杆款有单用版和可装高枝剪版：高枝剪重、举着用得少，一般机器不装但保留功能；单卖好卖的那款卖相"太像个熨斗"，选型还要问客户。</p>
+</div>
+</div>
+<div class="mod">
+<div class="mod-head"><span class="mod-no">M10 · HANGER</span><h3>绿篱机电池后挂，下挂留档备客选</h3></div>
+<div class="mod-body">
+<p>方总拍板用后挂；潘总觉得下挂看着顺眼，但市面上后挂的多——下挂留档，遇到要专款的客人再改造型。</p>
+<figure data-visual-design="双卡对照，选定项角标拍板结论" data-visual-id="hanger-choice" data-visual-relation="绿篱机电池后挂拍板，下挂留档备专款客人" data-visual-source="老板说用这种就是用个后挂的，下挂的他不要；市场上面还是后挂的多一点" data-visual-title="绿篱机电池挂法选型" data-visual-type="对照组件｜双卡对照＋选定角标">
+<div class="vs-grid" data-grid="">
+<div class="vs-card vs-pick">
+<h5>后挂式 <span class="pick-badge">已拍板</span></h5>
+<p>市场上后挂的多，老板点名用这种。</p>
+</div>
+<div class="vs-card">
+<h5>下挂式 <span class="stay-badge">留档</span></h5>
+<p>潘总觉得顺眼；电池包有正放、斜放两种，遇专款客人再启用。</p>
+</div>
+</div>
+<figcaption>细节：外贸款特征做浅一点（易脏难擦）；可旋转的软件版功能多一点，内销再选；白模角度固定不能调——出力靠固定压力。</figcaption>
+</figure>
+</div>
+</div>
+</section>
+</div>
+<template id="share-cover"><svg height="512" viewBox="0 0 512 512" width="512" xmlns="http://www.w3.org/2000/svg">
+<rect fill="#eef2f6" height="512" width="512"></rect>
+<path d="M96 0V512 M160 0V512 M224 0V512 M288 0V512 M352 0V512 M416 0V512" stroke="#dfe7ee" stroke-width="1"></path>
+<path d="M0 96H512 M0 160H512 M0 224H512 M0 288H512 M0 352H512 M0 416H512" stroke="#dfe7ee" stroke-width="1"></path>
+<rect fill="#ffffff" height="384" rx="14" stroke="#1c5d99" stroke-width="2.5" width="384" x="64" y="64"></rect>
+<rect fill="none" height="356" rx="8" stroke="#c6d2db" stroke-width="1" width="356" x="78" y="78"></rect>
+<path d="M100 100 h14 M100 100 v14 M412 100 h-14 M412 100 v14 M100 412 h14 M100 412 v-14 M412 412 h-14 M412 412 v-14" stroke="#1c5d99" stroke-width="2"></path>
+<line stroke="#8fa3b3" stroke-dasharray="8 6" stroke-width="1.5" x1="130" x2="420" y1="378" y2="378"></line>
+<rect fill="none" height="56" rx="10" stroke="#d97706" stroke-dasharray="8 6" stroke-width="2" width="270" x="160" y="230"></rect>
+<rect fill="#e3edf6" height="56" rx="8" stroke="#1c5d99" stroke-width="2.5" width="150" x="160" y="286"></rect>
+<rect fill="#e3edf6" height="56" rx="8" stroke="#1c5d99" stroke-width="2.5" width="120" x="310" y="286"></rect>
+<circle cx="215" cy="356" fill="#ffffff" r="24" stroke="#1c5d99" stroke-width="2.5"></circle>
+<circle cx="215" cy="356" fill="#e3edf6" r="8" stroke="#1c5d99" stroke-width="1.5"></circle>
+<circle cx="352" cy="356" fill="#ffffff" r="24" stroke="#1c5d99" stroke-width="2.5"></circle>
+<circle cx="352" cy="356" fill="#e3edf6" r="8" stroke="#1c5d99" stroke-width="1.5"></circle>
+<path d="M314 286 L360 232" stroke="#1c5d99" stroke-width="2.5"></path>
+<line stroke="#1c5d99" stroke-linecap="round" stroke-width="6" x1="344" x2="376" y1="222" y2="242"></line>
+<circle cx="424" cy="350" fill="none" r="7" stroke="#1c5d99" stroke-width="2.2"></circle>
+<path d="M424 350 q16 6 13 26" fill="none" stroke="#1c5d99" stroke-width="2.4"></path>
+<path d="M424 350 q-2 15 10 28" fill="none" stroke="#1c5d99" stroke-width="2.4"></path>
+</svg></template>
+<script>
+(function(){
+  var s=document.getElementById('qrSlider'),c=document.getElementById('qrClip'),
+      cb=document.getElementById('qrClipBtn'),m=document.getElementById('qrMsg');
+  var clip=false,mounted=true;
+  function msg(t,type){m.textContent=t;m.className='demo-msg'+(type?' '+type:'');}
+  function render(){
+    s.style.left=mounted?'10%':'-96px';
+    c.classList.toggle('on',clip);
+    cb.textContent=clip?'取下方向夹':'装上方向夹';
+  }
+  document.getElementById('qrIn').onclick=function(){
+    if(mounted){msg('轮组已在轨上——沿槽滑入、推进卡位即可');return;}
+    mounted=true;render();msg('已装：沿槽滑入、推进卡位（捏不捏都行）','ok');
+  };
+  document.getElementById('qrOut').onclick=function(){
+    if(!mounted){msg('轮组还没装上，先推入安装','warn');return;}
+    if(!clip){msg('滑不出去——里面卡位挡着，先装方向夹','warn');
+      s.classList.remove('shake');void s.offsetWidth;s.classList.add('shake');return;}
+    mounted=false;render();msg('已拆出：装上方向夹后顺利滑出','ok');
+  };
+  cb.onclick=function(){clip=!clip;render();msg(clip?'方向夹已装上，可以定向拆出':'方向夹已取下');};
+  render();
+})();
+(function(){
+  var data={
+    v40:{f:'<div class="bv-bat big">40V 单包</div>',r:'输出 40V · 直插原通道',
+         n:'40 伏现在卖不动，但客人都认它是趋势——量要靠和 20 伏通用。',w:false},
+    v20:{f:'<div class="bv-duo"><span class="bv-bat sm">20V</span><span class="bv-bat sm">20V</span></div><i class="bv-link"></i><div class="bv-adapter">转接座</div>',
+         r:'20V×2 串联 → 40V 通道',
+         n:'示例：两安时双包约干六七分钟；一包先没电，两包都停用。',w:true},
+    pack:{f:'<div class="bv-bat thin">假包</div><i class="bv-link"></i><div class="bv-pack">外接背包</div>',
+         r:'背包供电 · 假包占位',
+         n:'客人用背包电池就不用转接座，假包一插更简单、成本更低。',w:false}
+  };
+  var F=document.getElementById('bvFloat'),R=document.getElementById('bvRead'),N=document.getElementById('bvNote');
+  function set(k){var d=data[k];F.innerHTML=d.f;R.textContent=d.r;N.textContent=d.n;N.className='bv-note'+(d.w?' warn':'');}
+  var btns=document.querySelectorAll('.seg-btn');
+  btns.forEach(function(b){b.onclick=function(){
+    btns.forEach(function(x){x.classList.remove('is-on');});
+    b.classList.add('is-on');set(b.getAttribute('data-mode'));
+  };});
+  set('v40');
+})();
+</script>
+
+</body></html>
