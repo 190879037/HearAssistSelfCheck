@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>把纪要做成产物：回顾生成器审查稿 v0.1</title>
+<style>
+:root{
+  --bg:#f2f4f3; --paper:#fff; --paper2:#f6f8f7; --ink:#1f2a28; --muted:#63736e;
+  --line:#e2e8e5; --line2:#c3cec9; --accent:#0d7d70; --accent-fill:#17b8a6;
+  --accent-soft:rgba(23,184,166,.10); --bar-muted:#c2cdc9;
+  --warn:#b3391f; --warn-soft:rgba(179,57,31,.075); --ok:#17795c; --blue:#2f6fa8;
+  --radius:14px; color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141a18;--paper:#1d2422;--paper2:#232b28;--ink:#e6ecea;--muted:#97a5a0;
+        --line:#2b3431;--line2:#3a4643;--accent:#4fd1c0;--accent-fill:#2bb9a8;
+        --accent-soft:rgba(43,185,168,.14);--bar-muted:#48534f;
+        --warn:#ef8a70;--warn-soft:rgba(239,138,112,.12);--ok:#55c79b;--blue:#7fb4e0;}
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font-family:-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei","Segoe UI",sans-serif;
+     font-size:15px;line-height:1.74;-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+.wrap{max-width:900px;margin:0 auto;padding:30px 18px 70px}
+p{margin:0 0 10px}
+b,strong{font-weight:700}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;
+     background:var(--paper2);border:1px solid var(--line);border-radius:5px;padding:0 4px}
+pre{background:var(--paper2);border:1px solid var(--line);border-radius:9px;padding:12px 14px;
+    overflow-x:auto;font-size:12.5px;line-height:1.66;margin:10px 0 12px}
+pre code{background:none;border:0;padding:0}
+ul,ol{margin:0 0 10px;padding-left:20px}
+li{margin:2px 0}
+.hero{padding:2px 2px 0}
+.kicker{font-size:11.5px;font-weight:700;letter-spacing:.15em;color:var(--accent);margin:0 0 10px}
+h1{font-size:27px;line-height:1.33;margin:0 0 12px;letter-spacing:-.3px}
+.lede{color:var(--muted);font-size:14.5px;margin:0 0 15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--paper);
+      border-radius:999px;padding:5px 12px;font-size:12.5px}
+.chip::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--accent-fill)}
+.concl{border:1px solid var(--accent);border-left-width:4px;background:var(--accent-soft);
+       border-radius:10px;padding:14px 17px}
+.concl .lb{font-size:10.5px;font-weight:700;letter-spacing:.18em;color:var(--accent);display:block;margin-bottom:6px}
+.concl p{margin:0;font-size:15.5px;font-weight:700;line-height:1.64}
+nav.toc{display:flex;flex-wrap:wrap;gap:7px 15px;margin:20px 0 0;padding:12px 2px 0;
+        border-top:1px solid var(--line);font-size:12.5px}
+nav.toc a{color:var(--muted);text-decoration:none;border-bottom:1px dotted var(--line2)}
+nav.toc a:hover{color:var(--accent);border-color:var(--accent)}
+.part{margin:40px 0 6px}
+.phead{display:flex;align-items:baseline;gap:11px;padding-bottom:8px;
+       border-bottom:2px solid var(--line2);margin-bottom:6px}
+.pn{font-size:11.5px;font-weight:700;letter-spacing:.16em;color:var(--accent);white-space:nowrap}
+.phead h2{font-size:19.5px;margin:0;font-weight:700;line-height:1.35}
+.pintro{color:var(--muted);font-size:13.5px;margin:8px 0 14px}
+.mod{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);
+     padding:19px 21px 16px;margin:0 0 14px}
+.mod h3{font-size:17px;margin:0 0 11px;font-weight:700;display:flex;line-height:1.45}
+.idx{flex:0 0 auto;min-width:25px;height:23px;border-radius:7px;background:var(--accent-soft);color:var(--accent);
+     font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;
+     margin-right:10px;padding:0 5px}
+.mod p:last-child{margin-bottom:0}
+figure{margin:16px 0 4px}
+figcaption{font-size:12.5px;color:var(--muted);margin-top:9px;line-height:1.62}
+svg{width:100%;height:auto;display:block;font-family:inherit}
+.note,.risk{border-radius:8px;padding:11px 15px;margin:13px 0;font-size:13.5px;line-height:1.68}
+.note{background:var(--accent-soft);border-left:3px solid var(--accent)}
+.risk{background:var(--warn-soft);border-left:3px solid var(--warn)}
+.nlab{font-weight:700;margin-right:7px;font-size:12.5px}
+.note .nlab{color:var(--accent)} .risk .nlab{color:var(--warn)}
+.audit{margin:14px 0 0;border-top:1px dashed var(--line);padding-top:11px;font-size:12px;line-height:1.6}
+.al{display:flex;gap:8px;margin:3px 0;color:var(--muted)}
+.al .ai{flex:0 0 auto;font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--accent);
+        border:1px solid var(--accent);border-radius:4px;padding:0 4px;height:16px;line-height:15px;margin-top:2px}
+.al span:last-child{min-width:0}
+.ilink{text-decoration:none}
+.ilink code{color:var(--accent);border-color:var(--accent)}
+.tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0 12px}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top;line-height:1.58}
+thead th{background:var(--paper2);font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.dim{color:var(--muted);font-size:12.5px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+.ok{color:var(--ok);font-weight:600} .bad{color:var(--warn);font-weight:600} .mid{color:var(--ink)}
+table.tight td,table.tight th{padding:6px 8px;font-size:12.5px}
+.deco{background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:0 0 12px;overflow:hidden}
+.dhead{display:flex;align-items:center;gap:11px;padding:13px 17px;background:var(--paper2);
+       border-bottom:1px solid var(--line)}
+.did{flex:0 0 auto;font-size:11.5px;font-weight:700;color:#fff;background:var(--accent);
+     border-radius:6px;padding:1px 7px}
+.dhead h4{margin:0;font-size:14.5px;font-weight:700;line-height:1.5}
+.dbody{padding:13px 17px 14px}
+.opt{display:flex;gap:9px;font-size:13px;line-height:1.6;margin:0 0 6px;color:var(--muted)}
+.ol{flex:0 0 auto;width:17px;height:17px;border-radius:50%;border:1px solid var(--line2);font-size:10.5px;
+    font-weight:700;text-align:center;line-height:16px;margin-top:3px;color:var(--ink)}
+.pick{display:flex;gap:9px;font-size:13.5px;font-weight:700;margin:9px 0 7px;color:var(--accent)}
+.pl{flex:0 0 auto;font-size:10.5px;font-weight:700;letter-spacing:.1em;border:1px solid var(--accent);
+    border-radius:4px;padding:0 5px;height:17px;line-height:16px;margin-top:3px}
+.why{margin:0 0 9px;font-size:13px;color:var(--ink);line-height:1.7}
+.dmeta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:11.5px;color:var(--muted);
+       border-top:1px dashed var(--line);padding-top:9px}
+.closing{margin:32px 0 0;padding:18px 21px;border:1px solid var(--line2);border-radius:12px;
+         background:var(--paper);font-size:14.5px;line-height:1.75}
+.closing .lb{display:block;font-size:10.5px;font-weight:700;letter-spacing:.18em;color:var(--accent);margin-bottom:7px}
+footer{margin-top:34px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;
+       color:var(--muted);line-height:1.85;display:flex;flex-wrap:wrap;gap:4px 16px}
+footer b{color:var(--ink);font-weight:600}
+.off{display:inline-flex;align-items:center;gap:6px}
+.off::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok)}
+@media (max-width:660px){
+  .wrap{padding:20px 13px 56px}
+  h1{font-size:21.5px}
+  .mod{padding:15px 14px 13px}
+  body{font-size:14.5px}
+  .fscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+  .fscroll>svg{min-width:620px}
+  .tscroll>table{min-width:560px}
+  th,td{padding:6px 8px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <p class="kicker">方案审查稿 · RECAP GENERATOR v0.1 · 2026-12-27</p>
+  <h1>把纪要做成产物：回顾生成器审查稿</h1>
+  <p class="lede">这份材料给红蓝军对照五份范本审查用。它不复述规格目录，只回答四件事：主张是什么、证据在哪、
+  哪里做不到、要谁拍板。文中每个数字都能回到 <code>deliverables/recap-v1/</code> 的文件、仓库某一行，
+  或第 9 节的一条命令；凡是判断，都标「判断」。</p>
+  <div class="chips">
+    <span class="chip">审查对象 · 回顾生成器 + 参考原型</span>
+    <span class="chip">对照基准 · 五份人工范本</span>
+    <span class="chip">产物 · 单文件 49KB / 9 图</span>
+    <span class="chip">状态 · 原型可跑，未接 App</span>
+  </div>
+  <div class="concl"><span class="lb">CORE / 一句话主张</span><p>范本级的门槛不在排版，在「判断句 + 论据图 + 证据链」三件事。
+  本方案把能规则化的部分（分节、图、证据、待办）交规则，把判断句与命名交端侧模型，把定稿权交回人；
+  因此纯离线也能到 88 分，但要到范本级必须补模型——并且必须把「模型不在场」写在产物脸上。</p></div>
+</header>
+<nav class="toc" aria-label="分节导航"><a href="#p1">主张</a><a href="#p2">证据</a><a href="#p3">链路与责任</a><a href="#p4">图型</a><a href="#p5">门禁</a><a href="#p6">边界</a><a href="#p7">缺口与提案</a><a href="#p8">待拍板</a><a href="#p9">怎么审</a></nav>
+<section class="part" id="p1">
+<div class="phead"><span class="pn">PART 1</span><h2>主张：三条可被推翻的断言</h2></div>
+<p class="pintro">红蓝军最该做的不是读，是按第 9 节的命令复跑一遍，看数字对不对得上。对不上，下面任何一句话都不作数。</p>
+
+<section class="mod"><h3><span class="idx">01</span>断言一：范本的强项是信息结构，不是排版</h3>
+<p>把五份范本按标签数一遍：体积都在 45–70KB，CSS 体量相当，字号与留白基本一个路子。真正拉开差距的是图与图注——
+园林机 13 图 10 注，客户到访 6 图 9 注，而方案二 9 图 <b>0 注</b>。同一套视觉语言下，「有图」不是分水岭，「有注」才是：
+没有图注的图，读者只能自己猜它在证明什么。</p>
+<p>更硬的一处：五份范本一共 <b>66 处</b> <code>data-visual-relation</code> / <code>data-visual-source</code>。
+这不是装饰属性，是作者给每张图写的「论据声明」和「原话出处」。范本级的实质是：<b>每一张图都经得起追问</b>。</p>
+<figure data-visual-id="f_figcount" data-visual-title="五份范本与本方案的数据图数量" data-visual-type="条形图" data-visual-relation="范本区间 6–13 张，本原型 9 张落在区间内；抽掉编辑层后归零" data-visual-source="五份范本 &lt;svg&gt; 计数；sample_recap.html 计数"><div class="fscroll"><svg viewBox="0 0 700 283" role="img" aria-label="五份范本与本方案的数据图数量" preserveAspectRatio="xMidYMid meet"><line x1="210.0" y1="20" x2="210.0" y2="259" stroke="var(--line)" stroke-width="1"/><line x1="316.0" y1="20" x2="316.0" y2="259" stroke="var(--line)" stroke-width="1"/><line x1="422.0" y1="20" x2="422.0" y2="259" stroke="var(--line)" stroke-width="1"/><line x1="528.0" y1="20" x2="528.0" y2="259" stroke="var(--line)" stroke-width="1"/><line x1="634.0" y1="20" x2="634.0" y2="259" stroke="var(--line)" stroke-width="1"/><line x1="210" y1="259" x2="634" y2="259" stroke="var(--line2)" stroke-width="1"/><rect x="210" y="31" width="393.7" height="21" rx="4" fill="var(--bar-muted)"/><text x="12" y="46" font-size="12.5" fill="var(--ink)">多功能园林机与新品评审纪要</text><text x="612.7" y="46" font-size="12.5" font-weight="700" fill="var(--ink)">13 张</text><rect x="210" y="64" width="302.9" height="21" rx="4" fill="var(--bar-muted)"/><text x="12" y="79" font-size="12.5" fill="var(--ink)">旋耕机样机评审：早出样，渲…</text><text x="521.9" y="79" font-size="12.5" font-weight="700" fill="var(--ink)">10 张</text><rect x="210" y="97" width="272.6" height="21" rx="4" fill="var(--accent)"/><text x="12" y="112" font-size="12.5" fill="var(--ink)">本原型 · 9 图</text><text x="491.6" y="112" font-size="12.5" font-weight="700" fill="var(--ink)">9 张</text><rect x="210" y="130" width="272.6" height="21" rx="4" fill="var(--bar-muted)"/><text x="12" y="145" font-size="12.5" fill="var(--ink)">方案二定主线，二、三款并行…</text><text x="491.6" y="145" font-size="12.5" font-weight="700" fill="var(--ink)">9 张</text><rect x="210" y="163" width="212.0" height="21" rx="4" fill="var(--bar-muted)"/><text x="12" y="178" font-size="12.5" fill="var(--ink)">锂电项目饭桌谈判：价格拉锯…</text><text x="431.0" y="178" font-size="12.5" font-weight="700" fill="var(--ink)">7 张</text><rect x="210" y="196" width="181.7" height="21" rx="4" fill="var(--bar-muted)"/><text x="12" y="211" font-size="12.5" fill="var(--ink)">客户到访纪要：带屏充电器与…</text><text x="400.7" y="211" font-size="12.5" font-weight="700" fill="var(--ink)">6 张</text><rect x="210" y="229" width="3.0" height="21" rx="4" fill="var(--warn)"/><text x="12" y="244" font-size="12.5" fill="var(--ink)">规则版 · 0 图</text><text x="222.0" y="244" font-size="12.5" font-weight="700" fill="var(--ink)">0 张</text><line x1="391.7" y1="18" x2="391.7" y2="259" stroke="var(--accent)" stroke-width="1.3" stroke-dasharray="5 3"/><text x="391.7" y="14" text-anchor="middle" font-size="10.5" fill="var(--accent)">范本下限 6</text></svg></div><figcaption>统计口径：直接数产物里的 &lt;svg&gt; 标签，含装饰性图标，未做人眼筛选；范本体积 45–70KB，本原型 49KB。规则版指抽掉 recap / figures 两层后的输出。</figcaption></figure>
+<div class="note"><span class="nlab">判断</span>反证条件：谁能拿出一个「图很少但仍读起来是范本级」的样本，这条断言就作废。目前五份里没有；客户到访 6 张图是最低值，但它有 9 条图注。</div>
+<div class="audit"><div class="al"><span class="ai">可核</span><span>表 1：五份范本 + 本原型的标签计数（<code>&lt;svg&gt;</code> / <code>&lt;figcaption&gt;</code> / <code>&lt;table&gt;</code> / 体积）</span></div><div class="al"><span class="ai">可核</span><span>数法见第 9 节命令 1，可自行复算</span></div></div></section>
+
+<section class="mod"><h3><span class="idx">02</span>断言二：现有规则链路能到 88 分，差的 12 分全是「缺件」</h3>
+<p>把 <code>recap</code>（编辑层）与 <code>figures</code>（图型 IR）两层从输入里抽掉，模拟「端侧模型缺席」，
+再跑同一条管线：产物 18KB、5 个 PART、<b>0 图</b>、10 条证据，门禁给 <b>88 分</b>。失分只有三处——
+没有边界声明（−4）、没有 SVG 可校验无障碍（−4）、图数不足（−4）。</p>
+<p>这 12 分全是「缺件」，不是「难看」。它反过来说明一件事：<b>门禁对「好看」几乎没有约束力</b>，
+它只能保证诚实与完整。美感来自数据本身的密度，而密度取决于原始转写够不够具体——这一层是 App 采集与转写的责任，不是渲染的责任。</p>
+<figure data-visual-id="f_score_drop" data-visual-title="从 100 分掉到 88 分，掉在哪三项" data-visual-type="瀑布图" data-visual-relation="规则版丢的 12 分全部是结构缺件：边界 4、无障碍 4、密度 4" data-visual-source="recap_gen.py 对 /tmp/fallback.json 的实测输出"><div class="fscroll"><svg viewBox="0 0 700 258" role="img" aria-label="从 100 分掉到 88 分，掉在哪三项" preserveAspectRatio="xMidYMid meet"><line x1="54" y1="36.0" x2="666" y2="36.0" stroke="var(--line)" stroke-width="1"/><line x1="54" y1="76.0" x2="666" y2="76.0" stroke="var(--line)" stroke-width="1"/><line x1="54" y1="116.0" x2="666" y2="116.0" stroke="var(--line)" stroke-width="1"/><line x1="54" y1="156.0" x2="666" y2="156.0" stroke="var(--line)" stroke-width="1"/><line x1="54" y1="196.0" x2="666" y2="196.0" stroke="var(--line)" stroke-width="1"/><rect x="84.6" y="58.9" width="61.2" height="137.1" rx="4" fill="var(--bar-muted)"/><text x="115.2" y="49.9" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">100分</text><text x="115.2" y="226" text-anchor="middle" font-size="11" fill="var(--muted)">完整版</text><line x1="145.8" y1="58.9" x2="207.0" y2="58.9" stroke="var(--line2)" stroke-width="1" stroke-dasharray="3 3"/><rect x="207.0" y="58.9" width="61.2" height="18.3" rx="4" fill="var(--warn)"/><text x="237.6" y="49.9" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">-4分</text><text x="237.6" y="226" text-anchor="middle" font-size="11" fill="var(--muted)">无边界声明</text><line x1="268.2" y1="77.1" x2="329.4" y2="77.1" stroke="var(--line2)" stroke-width="1" stroke-dasharray="3 3"/><rect x="329.4" y="77.1" width="61.2" height="18.3" rx="4" fill="var(--warn)"/><text x="360.0" y="68.1" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">-4分</text><text x="360.0" y="226" text-anchor="middle" font-size="11" fill="var(--muted)">无 SVG</text><line x1="390.6" y1="95.4" x2="451.8" y2="95.4" stroke="var(--line2)" stroke-width="1" stroke-dasharray="3 3"/><rect x="451.8" y="95.4" width="61.2" height="18.3" rx="4" fill="var(--warn)"/><text x="482.4" y="86.4" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">-4分</text><text x="482.4" y="226" text-anchor="middle" font-size="11" fill="var(--muted)">图 &lt; 4</text><line x1="513.0" y1="113.7" x2="574.2" y2="113.7" stroke="var(--line2)" stroke-width="1" stroke-dasharray="3 3"/><rect x="574.2" y="113.7" width="61.2" height="82.3" rx="4" fill="var(--accent)"/><text x="604.8" y="104.7" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ink)">88分</text><text x="604.8" y="226" text-anchor="middle" font-size="11" fill="var(--muted)">规则版</text></svg></div><figcaption>实测：完整版 100/100（49KB），规则版 88/100（18KB），两版均无「决议 / 待办」缺失。注意：图数 0 仍拿到 88 分，这是门禁的漏洞，见 D2。</figcaption></figure>
+<div class="risk"><span class="nlab">风险</span>88 分的规则版仍然可以导出，等于默许「有字就行」的摘要卡过关。这是我们自己发现的漏洞，处置见 D2。</div>
+<div class="audit"><div class="al"><span class="ai">可核</span><span>复跑：<code>python3 recap_gen.py --input /tmp/fallback.json --out /tmp/b.html</code></span></div><div class="al"><span class="ai">可核</span><span>门禁实现：<code>recap_gen.py</code> · <code>run_gate()</code></span></div><div class="al"><span class="ai">可核</span><span>输入差异：<code>meeting_input.json</code> 删掉 <code>recap</code> 与 <code>figures</code> 两个键</span></div></div></section>
+
+<section class="mod"><h3><span class="idx">03</span>断言三：原型落在范本区间，但一半功劳属于数据</h3>
+<p>6 个 PART、9 张数据图、49KB，三项都落在范本区间（3–21 PART、6–13 图、45–70KB）。但必须说清：
+<b>26 条证据、4 条决议、7 条待办全部来自 App 现有字段</b>（<code>segments</code> + <code>semantic.Out</code>），规则层就产得出；
+而 hero 的一句话结论、8 个模块标题、9 条图注 relation 来自编辑层，规则层产不出。</p>
+<p>如果审查只问「像不像范本」，答案是像；如果问「这些字是谁写的」，答案是：一半机器、一半人。
+规格把这一半明确标成 <code>recap</code> 层，产物里没有任何一句假装是规则写的——这就是我们要红蓝军盯的地方：
+<b>原型证明的是「管线能承载范本级内容」，不是「机器能自己写出范本级内容」</b>。</p>
+<div class="note"><span class="nlab">判断</span>自我评价：本页的说服力有相当一部分来自我们手写的文案。把 <code>recap</code> 换成一个笨模型，它会立刻变丑。这不是缺陷，是分层的事实。</div>
+<div class="audit"><div class="al"><span class="ai">可核</span><span><code>meeting_input.json</code> · <code>recap</code> 块首行即声明「原型中由人工预填」</span></div><div class="al"><span class="ai">可核</span><span><a class="ilink" href="../spec.html"><code>spec.html</code></a> §5.2 逐条列明每个环节的产生者</span></div></div></section>
+</section>
+<section class="part" id="p2">
+<div class="phead"><span class="pn">PART 2</span><h2>证据：可对照、可复算、可打回</h2></div>
+<p class="pintro">这一段只放能核的东西：范本实测、手法覆盖、仓库现状。凡是判断，都单独标出来。</p>
+
+<section class="mod"><h3><span class="idx">04</span>五份范本与本方案的量化对照</h3>
+<p>每一格都是数标签数出来的，脚本在第 9 节。请特别注意两个反例：<b>方案二</b> 59KB / 9 图 / <b>0 注</b>，
+是「图多但不论证」；<b>客户到访</b> 45KB / 6 图 / 9 注，是「图少但每张都说话」。我们要的是后者。</p>
+<div class="tscroll"><table class="tight"><thead><tr><th>范本</th><th>场景</th><th>数据图</th><th>图注</th><th>表格</th><th>PART</th><th>MODULE</th><th>体积</th></tr></thead><tbody><tr><td>多功能园林机与新品评审纪要</td><td class="dim">制造 · 样机评审</td><td class='num'>13</td><td class='num'>10</td><td class='num'>3</td><td class='num'>6</td><td class='num'>17</td><td class='num'>70KB</td></tr><tr><td>旋耕机样机评审：早出样，渲染先行</td><td class="dim">制造 · 样机评审</td><td class='num'>10</td><td class='num'>9</td><td class='num'>0</td><td class='num'>4</td><td class='num'>10</td><td class='num'>66KB</td></tr><tr><td>方案二定主线，二、三款并行修改</td><td class="dim">研发 · 方案评审</td><td class='num'>9</td><td class='num'>0</td><td class='num'>4</td><td class='num'>3</td><td class='num'>16</td><td class='num'>59KB</td></tr><tr><td>锂电项目饭桌谈判：价格拉锯与合作规矩</td><td class="dim">商务 · 谈判</td><td class='num'>7</td><td class='num'>6</td><td class='num'>0</td><td class='num'>21</td><td class='num'>11</td><td class='num'>63KB</td></tr><tr><td>客户到访纪要：带屏充电器与全极耳电芯</td><td class="dim">客户 · 到访</td><td class='num'>6</td><td class='num'>9</td><td class='num'>2</td><td class='num'>4</td><td class='num'>11</td><td class='num'>45KB</td></tr><tr><td><b>本原型 · sample_recap</b></td><td class="dim">制造 · 样机评审</td><td class='num'><b>9</b></td><td class='num'><b>9</b></td><td class='num'>3</td><td class='num'><b>6</b></td><td class='num'>8</td><td class='num'><b>49KB</b></td></tr><tr><td>规则版（抽两层）</td><td class="dim">同上</td><td class='num bad'>0</td><td class='num bad'>0</td><td class='num'>2</td><td class='num'>5</td><td class='num'>6</td><td class='num'>18KB</td></tr></tbody></table></div>
+<p>本原型 9 张图分布在 3 个 PART 的 8 个模块里，平均每个模块 1.1 张图；范本园林机平均 0.76 张/模块，
+方案二 0.56 张/模块。这个比值不是越高越好——图挤在一起会让人跳读。</p>
+<div class="audit"><div class="al"><span class="ai">可核</span><span>原始文件：<code>.attachments/*/*.html</code>（五份范本，只读）</span></div><div class="al"><span class="ai">可核</span><span>计数脚本：第 9 节命令 1</span></div></div></section>
+
+<section class="mod"><h3><span class="idx">05</span>范本八条手法：我们覆盖七条，主动放弃一条</h3>
+<p>八条里唯一放弃的是 <b>JS 交互</b>。五份范本全都带 12–18 处事件监听（拖拽限位、点击切换、滚动揭示），
+而 App 内 WebView 恒为 <code>javaScriptEnabled=false</code>——这是安全边界，不建议为还原手感去动它。
+替代只允许 <code>&lt;details&gt;/&lt;summary&gt;</code> 这类纯 CSS 折叠；如果评审坚持要拖拽，那是一个独立议题，不是本文能决定的。</p>
+<p>「证据 / 边界独立成节」范本只有 3/5，我们做成了<b>固定节</b>。这是全案唯一一处比范本更严的地方，
+理由很直白：范本是给人看的，回顾要给人「信」。</p>
+<div class="tscroll"><table class=""><thead><tr><th>范本手法</th><th>范本覆盖</th><th>本方案</th><th>落地方式</th></tr></thead><tbody><tr><td>每图带 relation + source 属性</td><td class="dim">5/5 · 共 66 处</td><td class="ok">✓ 强制</td><td class="dim">data-visual-* 四属性 + 门禁 #3</td></tr><tr><td>figcaption 写口径</td><td class="dim">4/5 · 方案二 0 处</td><td class="ok">✓ 强制</td><td class="dim">缺 caption 一票否决</td></tr><tr><td>数据图 ≥ 6 张</td><td class="dim">5/5 · 6–13 张</td><td class="ok">✓ 9 张</td><td class="dim">六类图型 + 降级链</td></tr><tr><td>PART / MODULE 两级编号</td><td class="dim">5/5</td><td class="ok">✓</td><td class="dim">part / mod 组件</td></tr><tr><td>hero 定调四件套</td><td class="dim">5/5</td><td class="ok">✓</td><td class="dim">kicker + h1 + lede + chips + concl</td></tr><tr><td>证据 / 边界独立成节</td><td class="dim">3/5</td><td class="ok">✓ 固定节</td><td class="dim">PART 6 由规则层固定产出</td></tr><tr><td>单文件自包含</td><td class="dim">5/5</td><td class="ok">✓ 硬约束</td><td class="dim">门禁 #1，导出前再断言</td></tr><tr><td>JS 交互（拖拽 / 切换）</td><td class="dim">5/5 · 各 12–18 处监听</td><td class="bad">✗ 主动放弃</td><td class="dim">WebView js=false；只允许 &lt;details&gt; 纯 CSS 折叠</td></tr></tbody></table></div>
+<div class="audit"><div class="al"><span class="ai">可核</span><span>属性计数：<code>grep -c 'data-visual-relation'</code> 逐份（15 / 11 / 9 / 12 / 19）</span></div><div class="al"><span class="ai">可核</span><span>JS 计数：<code>&lt;script&gt;</code> 1–2 处、<code>addEventListener</code> 12–18 处</span></div></div></section>
+
+<section class="mod"><h3><span class="idx">06</span>被审对象的三条硬事实（仓库只读核对）</h3>
+<p>这三条决定了方案的起点，任何一条不认，后面的设计都要重做：</p>
+<ul>
+<li><b>契约 11 类只落地 5 类。</b><code>SummaryContract.kt:19-31</code> 里 KEY_VALUE / COMPARE_BAR / PROCESS_FLOW /
+DECISION / ICON_ROW / PART_HEADER 全是「预留」注释。所以我们没有把决议塞进契约，而是另起 <code>RecapPlan</code>。</li>
+<li><b>置信度是假的。</b><code>SessionDetailScreen.kt:124</code> 写死 <code>conf = 0.95</code>，Room 没有 conf 列。
+证据节要展示置信，这一条不补，证据表就是装饰（G4）。</li>
+<li><b>HTML 导出不存在。</b>全仓无 <code>FileProvider</code>、无 <code>.html</code> 落盘；<code>HANDOFF.md:687-691</code>
+自己记着「未完成」。好消息：<code>androidx.core:core-ktx:1.16.0</code> 已在依赖里，FileProvider 属于它，
+<b>不需要新增任何依赖</b>。</li>
+</ul>
+<div class="risk"><span class="nlab">风险</span>Room 实际是 <code>version = 3</code>（<code>AppDatabase.kt:24</code>），而 HANDOFF 仍写 v2。按约束只记录、不处理；后续任何 recap 持久化都以 v3 为基线。</div>
+<div class="audit"><div class="al"><span class="ai">可核</span><span><code>app/src/main/java/com/paoge/hearassist/selfcheck/summary/SummaryContract.kt</code></span></div><div class="al"><span class="ai">可核</span><span><code>app/src/main/java/com/paoge/hearassist/selfcheck/SessionDetailScreen.kt</code></span></div><div class="al"><span class="ai">可核</span><span><code>app/src/main/java/com/paoge/hearassist/selfcheck/data/db/AppDatabase.kt</code></span></div></div></section>
+</section>
+<section class="part" id="p3">
+<div class="phead"><span class="pn">PART 3</span><h2>链路与责任：能自动到哪一步</h2></div>
+<p class="pintro">链路本身不新鲜，值得审的是「每段失败之后会怎样」和「哪一段其实不是规则能做的」。</p>
+
+<section class="mod"><h3><span class="idx">07</span>六段链路，每段都有确定的降级路径</h3>
+<p>没有一段会抛异常中断。离线 App 的硬要求是：不能因为一场会转写质量差就白屏。第 1 段的门槛
+（有效段数 &lt; 3 就不出回顾）直接沿用 <code>StructureEngine</code> 现有判定，不新造阈值；
+第 6 段的硬失败只做一件事：<b>禁止导出</b>，但允许本地预览并说明原因。</p>
+<figure data-visual-id="f_chain" data-visual-title="六段生成链路与每段的失败降级" data-visual-type="流程图" data-visual-relation="每段都有确定的降级路径，没有一段会「抛异常中断」" data-visual-source="spec.html §5.1；recap_gen.py 对应函数"><div class="fscroll"><svg viewBox="0 0 720 336" role="img" aria-label="六段生成链路与每段的失败降级" preserveAspectRatio="xMidYMid meet"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--line2)"/></marker></defs><line x1="234.0" y1="86.0" x2="254.0" y2="86.0" stroke="var(--line2)" stroke-width="1.6" marker-end="url(#ar)"/><line x1="468.0" y1="86.0" x2="488.0" y2="86.0" stroke="var(--line2)" stroke-width="1.6" marker-end="url(#ar)"/><path d="M598.0,142.0 L598.0,167.0 L130.0,167.0 L130.0,186.0" fill="none" stroke="var(--line2)" stroke-width="1.6" marker-end="url(#ar)"/><line x1="234.0" y1="248.0" x2="254.0" y2="248.0" stroke="var(--line2)" stroke-width="1.6" marker-end="url(#ar)"/><line x1="468.0" y1="248.0" x2="488.0" y2="248.0" stroke="var(--line2)" stroke-width="1.6" marker-end="url(#ar)"/><rect x="26" y="30" width="208" height="112" rx="10" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/><circle cx="47" cy="52" r="11" fill="var(--accent)"/><text x="47" y="56" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">1</text><text x="66" y="56" font-size="13" font-weight="700" fill="var(--ink)">结构化数据</text><text x="66" y="56" font-size="1" fill="transparent"> </text><text x="42" y="82" font-size="10" font-weight="700" fill="var(--accent)">规则</text><text x="42" y="104" font-size="10.5" fill="var(--muted)">失败 → 段数 &lt; 3 回落逐字稿</text><rect x="260" y="30" width="208" height="112" rx="10" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/><circle cx="281" cy="52" r="11" fill="var(--muted)"/><text x="281" y="56" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">2</text><text x="300" y="56" font-size="13" font-weight="700" fill="var(--ink)">分节规划</text><text x="300" y="56" font-size="1" fill="transparent"> </text><text x="276" y="82" font-size="10" font-weight="700" fill="var(--muted)">规则+模型</text><text x="276" y="104" font-size="10.5" fill="var(--muted)">失败 → 无模型按块标题切分</text><rect x="494" y="30" width="208" height="112" rx="10" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/><circle cx="515" cy="52" r="11" fill="var(--accent)"/><text x="515" y="56" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">3</text><text x="534" y="56" font-size="13" font-weight="700" fill="var(--ink)">图型选择</text><text x="534" y="56" font-size="1" fill="transparent"> </text><text x="510" y="82" font-size="10" font-weight="700" fill="var(--accent)">规则</text><text x="510" y="104" font-size="10.5" fill="var(--muted)">失败 → 选不出就不出图</text><rect x="26" y="192" width="208" height="112" rx="10" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/><circle cx="47" cy="214" r="11" fill="var(--accent)"/><text x="47" y="218" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">4</text><text x="66" y="218" font-size="13" font-weight="700" fill="var(--ink)">SVG 生成</text><text x="66" y="218" font-size="1" fill="transparent"> </text><text x="42" y="244" font-size="10" font-weight="700" fill="var(--accent)">规则</text><text x="42" y="266" font-size="10.5" fill="var(--muted)">失败 → 越界降级为表格</text><rect x="260" y="192" width="208" height="112" rx="10" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/><circle cx="281" cy="214" r="11" fill="var(--accent)"/><text x="281" y="218" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">5</text><text x="300" y="218" font-size="13" font-weight="700" fill="var(--ink)">HTML 渲染</text><text x="300" y="218" font-size="1" fill="transparent"> </text><text x="276" y="244" font-size="10" font-weight="700" fill="var(--accent)">规则</text><text x="276" y="266" font-size="10.5" fill="var(--muted)">失败 → 模板缺失返回空串</text><rect x="494" y="192" width="208" height="112" rx="10" fill="var(--paper)" stroke="var(--line)" stroke-width="1.2"/><circle cx="515" cy="214" r="11" fill="var(--accent)"/><text x="515" y="218" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">6</text><text x="534" y="218" font-size="13" font-weight="700" fill="var(--ink)">质量门禁</text><text x="534" y="218" font-size="1" fill="transparent"> </text><text x="510" y="244" font-size="10" font-weight="700" fill="var(--accent)">规则</text><text x="510" y="266" font-size="10.5" fill="var(--muted)">失败 → 硬失败禁止导出</text></svg></div><figcaption>每段的降级都是确定动作、不是重试：数据不够就退回逐字稿，图选不出就只留文字，渲染失败就返回空串让 UI 回落 Compose。六段里只有第 2 段需要模型参与命名。</figcaption></figure>
+<p>顺序即代码顺序：<code>plan()</code> → <code>choose_renderer()</code> → <code>render_figure()</code> →
+<code>build_html()</code> → <code>run_gate()</code>。原型里这五个函数与图上六段一一对应，没有隐藏步骤，
+也没有「先渲染再补救」的循环。</p>
+<div class="audit"><div class="al"><span class="ai">可核</span><span><code>recap_gen.py</code> · 五个函数名与图上编号对应</span></div><div class="al"><span class="ai">可核</span><span><code>StructureEngine</code> 的短会判定沿用，未改阈值</span></div></div></section>
+
+<section class="mod"><h3><span class="idx">08</span>十六个环节的责任分布：规则只占一半</h3>
+<p>把规格 §5.2 的 16 条环节按主导责任归类：<b>纯规则 8 条（50%）</b>，任何需要模型参与的 5 条，
+任何需要人确认的 3 条。这就是「纯离线能到 80 分、到不了 95 分」的算术依据，不是感受。</p>
+<figure data-visual-id="f_duty" data-visual-title="十六个环节的责任分布" data-visual-type="构成图" data-visual-relation="纯规则 8/16，任何含模型的 5/16，任何含人的 3/16" data-visual-source="由 5.2 责任表 16 条逐条统计（本页表格同源）"><div class="fscroll"><svg viewBox="0 0 700 150" role="img" aria-label="十六个环节的责任分布" preserveAspectRatio="xMidYMid meet"><rect x="26.0" y="30" width="324.0" height="36" fill="var(--accent-fill)"/><text x="188.0" y="53" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">8</text><rect x="350.0" y="30" width="40.5" height="36" fill="#4f9ec4"/><text x="370.2" y="53" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">1</text><rect x="390.5" y="30" width="81.0" height="36" fill="#2f6fa8"/><text x="431.0" y="53" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">2</text><rect x="471.5" y="30" width="81.0" height="36" fill="#8a6fb0"/><text x="512.0" y="53" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">2</text><rect x="552.5" y="30" width="40.5" height="36" fill="#c98a4b"/><text x="572.8" y="53" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">1</text><rect x="593.0" y="30" width="81.0" height="36" fill="var(--warn)"/><text x="633.5" y="53" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">2</text><rect x="26" y="87" width="10" height="10" rx="2" fill="var(--accent-fill)"/><text x="42" y="96" font-size="11.5" fill="var(--muted)">规则 · 8 条</text><rect x="244" y="87" width="10" height="10" rx="2" fill="#4f9ec4"/><text x="260" y="96" font-size="11.5" fill="var(--muted)">规则+模型 · 1 条</text><rect x="462" y="87" width="10" height="10" rx="2" fill="#2f6fa8"/><text x="478" y="96" font-size="11.5" fill="var(--muted)">模型 · 2 条</text><rect x="26" y="109" width="10" height="10" rx="2" fill="#8a6fb0"/><text x="42" y="118" font-size="11.5" fill="var(--muted)">模型+人 · 2 条</text><rect x="244" y="109" width="10" height="10" rx="2" fill="#c98a4b"/><text x="260" y="118" font-size="11.5" fill="var(--muted)">规则+人 · 1 条</text><rect x="462" y="109" width="10" height="10" rx="2" fill="var(--warn)"/><text x="478" y="118" font-size="11.5" fill="var(--muted)">人 · 2 条</text><text x="674" y="82" text-anchor="end" font-size="10.5" fill="var(--muted)">共 16 条环节</text></svg></div><figcaption>口径：按主导责任归类，互斥；「模型+人」指模型产出初稿、人确认后才进产物。这张图是本文最重要的自我限定——纯规则只能覆盖一半环节。</figcaption></figure>
+<p>我们反对把最后那三条硬塞给规则。规则能拼出「温升 78K 超过内控 65K」，但拼不出
+「温升先过关，再谈量产」——后者是判断，前者是事实。同样，规则能写「A 高于 B」，写不出
+「这张图证明了节奏比成本更贵」。</p>
+<div class="tscroll"><table class=""><thead><tr><th>环节</th><th>责任</th><th>依据 / 现状</th></tr></thead><tbody><tr><td>转写 → 分句 / 去口癖 / 归一</td><td class="ok">规则</td><td class="dim">已实现：CaptionTextNormalizer</td></tr><tr><td>拍板句 / 待办 / 问题三线抽取</td><td class="ok">规则</td><td class="dim">已实现：SemanticLine 双条件</td></tr><tr><td>owner / deadline 抽取</td><td class="ok">规则</td><td class="dim">已实现：正则 + 负向前瞻</td></tr><tr><td>数值 + 单位归一</td><td class="ok">规则</td><td class="dim">已实现：FigureMatcher.normalizeNumbers</td></tr><tr><td>数字加粗 / 术语强调</td><td class="ok">规则</td><td class="dim">原型 rich()</td></tr><tr><td>证据表：反查 + 性质分类</td><td class="ok">规则</td><td class="dim">原型 classify_evidence()</td></tr><tr><td>主题聚类 → 分节</td><td class="mid">规则+模型</td><td class="dim">规则 70% / 模型统一命名</td></tr><tr><td>PART / MODULE 命名</td><td class="mid">模型</td><td class="dim">规则只能截前 12 字</td></tr><tr><td>一句话结论（判断句）</td><td class="mid">模型+人</td><td class="dim">规则产不出判断</td></tr><tr><td>图注 relation（这图证明了什么）</td><td class="mid">模型</td><td class="dim">规则只会套「A 高于 B」</td></tr><tr><td>观察 / 这意味着什么</td><td class="mid">模型+人</td><td class="dim">禁止规则生成，会编</td></tr><tr><td>边界声明</td><td class="mid">规则+人</td><td class="dim">规则出四条固定模板</td></tr><tr><td>结构图坐标</td><td class="bad">人</td><td class="dim">无法从文本推断零件位置</td></tr><tr><td>终稿确认</td><td class="bad">人</td><td class="dim">走 summaryOverride 通道</td></tr><tr><td>图型选择</td><td class="ok">规则</td><td class="dim">四类数据形状判定</td></tr><tr><td>质量门禁</td><td class="ok">规则</td><td class="dim">8 项断言</td></tr></tbody></table></div>
+<div class="note"><span class="nlab">判断</span>这张表也是给开发的边界：如果某个需求落在「模型」或「人」的行里，却要求纯规则实现，应当直接打回，而不是硬凑一个模板句。</div>
+<div class="audit"><div class="al"><span class="ai">可核</span><span>统计口径：本页表格 16 行，逐行标注责任；图 4 由该表计数得出，不另设数</span></div><div class="al"><span class="ai">可核</span><span><a class="ilink" href="../spec.html"><code>spec.html</code></a> §5.2</span></div></div></section>
+</section>
+<section class="part" id="p4">
+<div class="phead"><span class="pn">PART 4</span><h2>图型：按「要证明什么」挑，不按好看挑</h2></div>
+<p class="pintro">六类图型各自回答一个不同的问题。选错图型比不画更糟——读者会被引到错误的结论上。</p>
+
+<section class="mod"><h3><span class="idx">09</span>六类图型与失败降级</h3>
+<div class="tscroll"><table class=""><thead><tr><th>图型</th><th>回答什么问题</th><th>失败时降级</th><th>本原型是否用到</th></tr></thead><tbody><tr><td><b>时序</b></td><td>什么时候做什么，哪一头不能动</td><td>有序列表</td><td class='ok'>✓ 甘特</td></tr><tr><td><b>对照</b></td><td>谁高谁低，差多少</td><td>两列表格</td><td class='ok'>✓ 条形 / 价格</td></tr><tr><td><b>矩阵</b></td><td>多方案 × 多维度的取舍</td><td>要点列表</td><td class='ok'>✓ 方案对照</td></tr><tr><td><b>流程</b></td><td>步骤顺序与每步耗时</td><td>有序列表</td><td class='ok'>✓ 拆装三步</td></tr><tr><td><b>状态</b></td><td>走到哪一步，在哪儿分叉</td><td>两句文字</td><td class='ok'>✓ 样机状态</td></tr><tr><td><b>结构</b></td><td>改动落在哪个位置</td><td><b>不画</b>（画错比不画糟）</td><td class='ok'>✓ 剖面六处</td></tr></tbody></table></div>
+<p>原型里 9 张图覆盖六类全部，每类 1–2 张。这是刻意的：同一场会同类图超过 3 张，读者的眼睛开始跳读，
+第三张之后就只是在扫形状。规格里因此写了一条硬规则——同类图第 4 张起降级。</p>
+<p>结构图是唯一允许「不画」的：坐标无法从文本可靠推断，画错的结构图会让人记住错误的改动位置。
+范本里的结构图全部是人画的，这一点我们照抄，不假装能自动生成。</p>
+<div class="audit"><div class="al"><span class="ai">可核</span><span><code>recap_gen.py</code> · <code>svg_bars / svg_waterfall / svg_gantt / svg_state / svg_structure / svg_flow</code></span></div><div class="al"><span class="ai">可核</span><span>原型图例：Part 2-4 共 9 张，均带 relation + source</span></div></div></section>
+
+<section class="mod"><h3><span class="idx">10</span>选择规则与四条红线</h3>
+<pre><code>match(module):
+  1. module.figure 显式指定            → 直接采用（模型/人给的选择）
+  2. 否则按数据形状判定：
+     3 项以上且含 from/to 日期         → 时序
+     2 项以上、同量纲、可比较           → 对照
+     行×列 ≥ 2×3 且单元格是判断/状态    → 矩阵
+     3 步以上且有先后                   → 流程
+     有过线/不过线这类分支语义          → 状态
+     有零件位置与编号                   → 结构（需人工给坐标）
+  3. 都不满足                          → 不出图，正文照写
+  4. 同类图超过 3 张                    → 第 4 张起降级</code></pre>
+<div class="risk"><span class="nlab">四条红线</span>
+① 没有 <code>sourceSegs</code> 的图不许出（无法溯源＝编造）；
+② 引用的 <code>seg_id</code> 必须存在，生成前硬校验；
+③ 一张图只讲一件事，<code>relation</code> 写不成一句话就不该画；
+④ 估算值必须在图注里出现「估算 / 推算 / 预估」。</div>
+<div class="audit"><div class="al"><span class="ai">可核</span><span>校验实现：<code>recap_gen.py</code> · <code>validate()</code> 对 sourceSegs 与 action/decision 的 segId 做硬拦截</span></div><div class="al"><span class="ai">可核</span><span>实测：删掉一个 seg 后运行，退出码 2，报「引用了不存在的 seg」</span></div></div></section>
+</section>
+<section class="part" id="p5">
+<div class="phead"><span class="pn">PART 5</span><h2>门禁：把「范本级」变成可回归的断言</h2></div>
+<p class="pintro">审美不能回归，断言可以。八项里有六项是否决制，两项是记分制——这个划分本身也有问题，见 D2。</p>
+
+<section class="mod"><h3><span class="idx">11</span>八项权重与失败级别</h3>
+<div class="tscroll"><table class=""><thead><tr><th>#</th><th>项</th><th>权重</th><th>判定</th><th>失败级别</th></tr></thead><tbody><tr><td class='num'>1</td><td>自包含（零外部资源）</td><td class='num'>25</td><td>无 script / link / @import / 远程 url / 远程 src</td><td class='bad'>硬失败</td></tr><tr><td class='num'>2</td><td>无占位内容</td><td class='num'>10</td><td>无 TODO / 占位 / Lorem / 待补</td><td class='bad'>硬失败</td></tr><tr><td class='num'>3</td><td>图注与溯源</td><td class='num'>20</td><td>每图 figcaption + 四个 data-visual 属性，source 非空</td><td class='bad'>硬失败</td></tr><tr><td class='num'>4</td><td>结构完整</td><td class='num'>15</td><td>结论 / 决议 / 行动 / 边界 / PART 五项</td><td class='bad'>硬失败</td></tr><tr><td class='num'>5</td><td>体积预算</td><td class='num'>10</td><td>≤ 260KB</td><td class='bad'>硬失败</td></tr><tr><td class='num'>6</td><td>无障碍标注</td><td class='num'>8</td><td>每个 SVG 有 role=img + aria-label</td><td class='bad'>硬失败</td></tr><tr><td class='num'>7</td><td>内容密度</td><td class='num'>7</td><td>MODULE ≥ 4 且图 ≥ 4</td><td class='bad'>软告警 ← 漏洞，见 D2</td></tr><tr><td class='num'>8</td><td>证据覆盖率</td><td class='num'>5</td><td>被引用片段 ≥ 30%</td><td class='bad'>软告警</td></tr></tbody></table></div>
+<p>设计上刻意把「诚实」放在最重的位置：自包含 25 分、图注溯源 20 分、结构完整 15 分，加起来 60 分，
+全都与「不许骗人」有关；而「好看」几乎不占权重。这不是轻视美感，是承认美感无法用断言衡量——
+能守住的只有底线。</p>
+<div class="note"><span class="nlab">判断</span>分数与否决权是两套机制，不能混：分数衡量「装了多少东西」，否决权衡量「能不能出门」。</div>
+<div class="audit"><div class="al"><span class="ai">可核</span><span><code>recap_gen.py</code> · <code>run_gate()</code>，八项与上表逐条对应</span></div><div class="al"><span class="ai">可核</span><span>本原型实测：100/100，硬失败 0 项</span></div></div></section>
+
+<section class="mod"><h3><span class="idx">12</span>三个负向实验：把东西删掉，门禁会不会叫</h3>
+<p>光说门禁严没用，直接做破坏性实验。每次只改一处，看门禁的反应：</p>
+<div class="tscroll"><table class="tight"><thead><tr>
+<th>实验</th><th>改了什么</th><th>得分</th><th>结果</th><th>报错原文</th></tr></thead><tbody>
+<tr><td>对照组</td><td>不改</td><td class="num">100</td><td class="ok">通过</td><td class="dim">—</td></tr>
+<tr><td>A</td><td>把所有 <code>&lt;figcaption&gt;</code> 换成普通标签</td><td class="num">88</td><td class="bad">硬失败</td>
+<td class="dim">图注缺失：图 9 张，figcaption 只有 0 个</td></tr>
+<tr><td>B</td><td>在 <code>&lt;/body&gt;</code> 前插一个 CDN 脚本</td><td class="num">75</td><td class="bad">硬失败</td>
+<td class="dim">存在外链资源：内联/外链脚本、远程 src</td></tr>
+<tr><td>C</td><td>把一处标题改成 <code>TODO</code></td><td class="num">90</td><td class="bad">硬失败</td>
+<td class="dim">产物含占位标记：TODO</td></tr>
+</tbody></table></div>
+<p>三个实验都拦住了，但请看 A 的分数：<b>88 分依然成立</b>。因为硬失败不参与计分，只做否决。
+这正是我们要的效果——分数回答「装了多少」，否决回答「能不能出门」。</p>
+<div class="risk"><span class="nlab">风险</span>但反过来：88 分的规则版（0 图）能出门，说明「图太少」还没进否决区。这是全案最该被挑战的一条，D2 就是为此准备的。</div>
+<div class="audit"><div class="al"><span class="ai">可核</span><span>实验方法：导入 <code>recap_gen</code>，对生成好的 HTML 做字符串变换后重跑 <code>run_gate()</code></span></div><div class="al"><span class="ai">可核</span><span>输出与上表逐字一致，可复现（见第 9 节命令 3）</span></div></div></section>
+</section>
+<section class="part" id="p6">
+<div class="phead"><span class="pn">PART 6</span><h2>边界：不做什么，以及不能做什么</h2></div>
+<p class="pintro">边界写得越具体，评审越省事。下面每一条都是「有人提过、我们决定不做」的。</p>
+
+<section class="mod"><h3><span class="idx">13</span>七条不做</h3>
+<div class="tscroll"><table><thead><tr><th>不做的事</th><th>理由</th><th>要改需要什么</th></tr></thead><tbody>
+<tr><td>改 <code>SummaryContract.kt</code> / <code>BriefingPanel.kt</code></td><td>封板文件</td><td>契约变更提案 + 审批</td></tr>
+<tr><td>改 Room（加 conf / recapEdits）</td><td>「零 migration」纪律</td><td>P1 单独立项评审</td></tr>
+<tr><td>引图表库 / 打包字体 / 加依赖</td><td>依赖零变化</td><td>蓝军豁免</td></tr>
+<tr><td>联网补 sherpa AAR</td><td>环境约束，且违反离线红线</td><td>不提供此选项</td></tr>
+<tr><td>还原范本的 JS 拖拽 / 切换</td><td>WebView 恒关 JS（安全边界）</td><td>动 WebView 策略，不建议</td></tr>
+<tr><td>自动画结构图</td><td>坐标无法可靠推断，画错比不画糟</td><td>每机型人工标注一次</td></tr>
+<tr><td>改产品显示名「清听」</td><td>既有约束</td><td>契约变更审批</td></tr>
+</tbody></table></div>
+<p>「不做」不等于「做不到」。前三项是纪律，第四项是红线，后三项是判断——判断可以被推翻，纪律不行。</p>
+<div class="audit"><div class="al"><span class="ai">可核</span><span><a class="ilink" href="../spec.html"><code>spec.html</code></a> §12 风险与冲突表；§6.2 提案表「约束」列</span></div><div class="al"><span class="ai">可核</span><span>仓库：<code>app/build.gradle.kts</code> 依赖清单未动</span></div></div></section>
+
+<section class="mod"><h3><span class="idx">14</span>三句必须写在产物脸上的话</h3>
+<p>范本不需要免责声明，因为它背后有人。回顾背后是机器，所以必须自曝：</p>
+<ul>
+<li><b>「规则生成 · 结论待人工确认」</b>——出现在规则版页脚。没有模型时，hero 的结论只是摘录，
+不能让人误读成判断。</li>
+<li><b>「示意 · 非按比例」</b>——出现在所有结构图与状态图图注。范本的结构图是人画的，也要标，
+机器画的更要标。</li>
+<li><b>「口头价 · 未出正式报价单」</b>——出现在所有价格类图注。数字一旦离场就会变成承诺，
+这是最容易被事后追责的一类。</li>
+</ul>
+<p>这三句在原型里都已生效（见 <a class="ilink" href="../sample_recap.html"><code>sample_recap.html</code></a> 的 figcaption 与页脚）。它们会让产物显得「不那么自信」，
+但这正是我们要的：<b>宁可显得谨慎，不要显得权威</b>。</p>
+<div class="note"><span class="nlab">判断</span>如果评审认为这三句影响观感，可以调整位置（页脚/图注），但不能删。</div></section>
+
+</section>
+<section class="part" id="p7">
+<div class="phead"><span class="pn">PART 7</span><h2>缺口与提案：八个洞，八个补丁</h2></div>
+<p class="pintro">八个缺口里四个是高危。其中两个必须在 P2/P3 之前解决，否则「证据」和「可分享」都是空话。</p>
+
+<section class="mod"><h3><span class="idx">15</span>缺口清单（按严重度）</h3>
+<div class="tscroll"><table class=""><thead><tr><th>编号</th><th>缺口</th><th>影响</th><th>严重度</th><th>证据位置</th></tr></thead><tbody><tr><td class="mono">G1</td><td>无「一句话结论」字段，也无承载块型</td><td class="dim">hero 退化为摘要，第一眼掉档</td><td class="bad">高</td><td class="mono dim">SummaryContract.kt:19-31</td></tr><tr><td class="mono">G2</td><td>无会议对象 / 参与人结构化字段</td><td class="dim">hero chips 与「谁说的」不可靠</td><td class="mid">中</td><td class="mono dim">Entities.kt · SessionEntity</td></tr><tr><td class="mono">G3</td><td>transcript_segments 无 speaker 列</td><td class="dim">做不了多方对垒版式</td><td class="mid">中</td><td class="mono dim">Entities.kt · TranscriptSegmentEntity</td></tr><tr><td class="mono">G4</td><td>无 conf 列，详情页硬编码 0.95</td><td class="dim">证据表置信列是假数据</td><td class="bad">高</td><td class="mono dim">SessionDetailScreen.kt:124</td></tr><tr><td class="mono">G5</td><td>契约 11 类只落地 5 类</td><td class="dim">决议/流程/对比无规范化载体</td><td class="mid">中</td><td class="mono dim">SummaryContract.kt:23-30</td></tr><tr><td class="mono">G6</td><td>基线语料每场 1–4 句</td><td class="dim">只能验管线，验不了「好看」</td><td class="mid">中</td><td class="mono dim">baseline/grey_army_v1/04_*.json</td></tr><tr><td class="mono">G7</td><td>FigureMatcher 只出 div 图元</td><td class="dim">状态/结构/甘特三类画不出</td><td class="bad">高</td><td class="mono dim">FigureMatcher.kt · kind 枚举</td></tr><tr><td class="mono">G8</td><td>无导出链路（FileProvider / 落盘）</td><td class="dim">「可导出分享」完全缺失</td><td class="bad">高</td><td class="mono dim">HANDOFF.md:687-691</td></tr></tbody></table></div>
+<p>G4（假置信）与 G8（无导出）是卡点：前者让「证据节」变成装饰，后者让「可分享」变成一句承诺。
+G1（无结论字段）决定上限——它不解决，hero 永远是摘要，永远差范本一口气。</p>
+<div class="risk"><span class="nlab">风险</span>G6 最容易被忽略：基线语料每场只有 1–4 句。它能验证管线不崩，但验证不了「好看」。这意味着「范本级」目前没有回归基准，只能靠人看。</div>
+<div class="audit"><div class="al"><span class="ai">可核</span><span>文件位置见表格「证据位置」列，均为只读核对</span></div></div></section>
+
+<section class="mod"><h3><span class="idx">16</span>八个提案：全部在新包，零封板改动</h3>
+<div class="tscroll"><table class=""><thead><tr><th>编号</th><th>新增物</th><th>职责</th><th>约束</th></tr></thead><tbody><tr><td class="mono">P1</td><td class="mono">recap/RecapPlan.kt</td><td>Hero / Part / Module / Boundary 纯数据</td><td class="dim">不动契约</td></tr><tr><td class="mono">P2</td><td class="mono">recap/FigureSpec.kt</td><td>图型 IR（6 类强类型 data）</td><td class="dim">不动契约</td></tr><tr><td class="mono">P3</td><td class="mono">recap/RecapPlanner.kt</td><td>规则版分节 + 三线 + 证据 + 边界</td><td class="dim">新包</td></tr><tr><td class="mono">P4</td><td class="mono">recap/SvgFigureRenderer.kt</td><td>6 类图 → SVG 字符串（StringBuilder）</td><td class="dim">零新依赖</td></tr><tr><td class="mono">P5</td><td class="mono">recap/RecapHtml.kt + assets/templates/recap.html</td><td>组装 + 内联 CSS，复用 {{VAR}} 注入</td><td class="dim">新增 1 骨架</td></tr><tr><td class="mono">P6</td><td class="mono">recap/RecapExporter.kt</td><td>filesDir 落盘 + FileProvider + ACTION_SEND</td><td class="dim">零新依赖</td></tr><tr><td class="mono">P7</td><td class="mono">recap/RecapGate.kt</td><td>8 项断言，与评分表一一对应</td><td class="dim">新包</td></tr><tr><td class="mono">P8</td><td class="mono">Room v4：sessions.recapEdits</td><td>人工确认过的 hero / 分节标题</td><td class="dim">本轮不做</td></tr></tbody></table></div>
+<p>P1–P7 全是新增，不改任何现有签名；P5 只在 <code>assets/templates/</code> 里加一个骨架，不动现有 6 种；
+P8 明确「本轮不做」。唯一需要动 <code>AndroidManifest.xml</code> 的是 P6 的 provider 声明——这是新增节点，
+不是修改现有节点，且 FileProvider 随已在依赖里的 <code>androidx.core</code> 提供。</p>
+<div class="note"><span class="nlab">判断</span>判断：这套切法的代价是「两套渲染并存」——快速纪要仍走 ReportComposer，回顾走 RecapPlanner。短期会重复，长期可以把 Composer 的选题能力抽成共用件。</div>
+<div class="audit"><div class="al"><span class="ai">可核</span><span><a class="ilink" href="../spec.html"><code>spec.html</code></a> §6.2；§8 复用关系表</span></div></div></section>
+</section>
+<section class="part" id="p8">
+<div class="phead"><span class="pn">PART 8</span><h2>待拍板：五件事机器给不了答案</h2></div>
+<p class="pintro">每张卡都写了「不拍会怎样」。这些不是技术选型，是会改变交付物性质的决定。</p>
+
+<div class="deco">
+  <div class="dhead"><span class="did">D1</span><h4>置信度 conf 怎么补？</h4></div>
+  <div class="dbody">
+    <div class="opt"><span class="ol">A</span>Room v4 加 transcript_segments.conf（真实 ASR 置信落库）</div>
+    <div class="opt"><span class="ol">B</span>旁挂 analysis/ 目录存 JSON，不动库</div>
+    <div class="pick"><span class="pl">建议</span>B 先行、A 随后</div>
+    <p class="why">v4 要 migration，与「Room 零 migration」纪律冲突；旁挂能先让证据表诚实起来，A 等 P1 单独立项。</p>
+    <div class="dmeta"><span>影响 · 不做 → 证据表继续显示 0.95 假置信（G4 高）</span><span>拍板 · 泡哥 + 开发</span></div>
+  </div>
+</div>
+<div class="deco">
+  <div class="dhead"><span class="did">D2</span><h4>「图 ≥ 4」要不要升为硬门禁？</h4></div>
+  <div class="dbody">
+    <div class="opt"><span class="ol">A</span>升硬门禁：0 图的产物禁止导出</div>
+    <div class="opt"><span class="ol">B</span>维持软告警（现状：规则版 88 分仍可导出）</div>
+    <div class="pick"><span class="pl">建议</span>A</div>
+    <p class="why">实测规则版 88 分、0 图，密度只扣 4 分——这就是「假通过」。门禁一旦允许 0 图，团队会用「有字就行」交差。</p>
+    <div class="dmeta"><span>影响 · 不做 → 88 分的摘要卡被当成达标产物</span><span>拍板 · 产品 + 测试</span></div>
+  </div>
+</div>
+<div class="deco">
+  <div class="dhead"><span class="did">D3</span><h4>端侧模型进不进 v1？</h4></div>
+  <div class="dbody">
+    <div class="opt"><span class="ol">A</span>v1 只上规则版（80 分档），产物明确标注「规则生成」</div>
+    <div class="opt"><span class="ol">B</span>等模型就位再发（可能推迟一个版本）</div>
+    <div class="pick"><span class="pl">建议</span>A</div>
+    <p class="why">规则版能立刻解决「有图有证据」的基本盘；标注诚实比假装范本更安全。模型作为 P4 插拔。</p>
+    <div class="dmeta"><span>影响 · 不做 → 要么延期，要么把 80 分当 95 分吹</span><span>拍板 · 泡哥</span></div>
+  </div>
+</div>
+<div class="deco">
+  <div class="dhead"><span class="did">D4</span><h4>结构图坐标从哪来？</h4></div>
+  <div class="dbody">
+    <div class="opt"><span class="ol">A</span>人工标注（每机型一次性标注，复用）</div>
+    <div class="opt"><span class="ol">B</span>不做结构图，退化为编号列表</div>
+    <div class="pick"><span class="pl">建议</span>先 B，需求方明确要才做 A</div>
+    <p class="why">坐标无法从文本可靠推断；画错的结构图比不画更糟。范本里的结构图都是人画的。</p>
+    <div class="dmeta"><span>影响 · 不做 → 少一类最像「范本」的图</span><span>拍板 · 结构 + 产品</span></div>
+  </div>
+</div>
+<div class="deco">
+  <div class="dhead"><span class="did">D5</span><h4>低置信原话要不要展示？</h4></div>
+  <div class="dbody">
+    <div class="opt"><span class="ol">A</span>展示并标红（诚实，但可能尴尬）</div>
+    <div class="opt"><span class="ol">B</span>隐藏低置信句（干净，但证据链断）</div>
+    <div class="pick"><span class="pl">建议</span>A（内部）/ B（对外分享时）</div>
+    <p class="why">对内审查必须能回查；对外分享时低置信句会变成把柄。按导出用途分流，同一份数据两种视图。</p>
+    <div class="dmeta"><span>影响 · 不做 → 审查时无法判断哪句不可靠</span><span>拍板 · 产品 + 商务</span></div>
+  </div>
+</div>
+</section>
+<section class="part" id="p9">
+<div class="phead"><span class="pn">PART 9</span><h2>怎么审：四条命令，十分钟</h2></div>
+<p class="pintro">不需要读代码，跑完四条命令，对一下输出即可。</p>
+
+<section class="mod"><h3><span class="idx">17</span>落地顺序：P2 不必等 P1</h3>
+<p>五个阶段的依赖关系是这张图的全部内容。最容易误判的是 P1：它要动 Room、要 migration 评审，
+看起来是前置条件，其实不是——P2 完全可以用模拟数据先落地，等 P1 通过再换数据源。</p>
+<figure data-visual-id="f_stage" data-visual-title="五个阶段与依赖关系" data-visual-type="状态图" data-visual-relation="P2 可以不等 P1，用假数据先做；P4 独立插拔，不阻塞主线" data-visual-source="spec.html §9 阶段表"><div class="fscroll"><svg viewBox="0 0 700 196" role="img" aria-label="五个阶段与依赖关系" preserveAspectRatio="xMidYMid meet"><defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--line2)"/></marker></defs><line x1="143.0" y1="66" x2="153.0" y2="66" stroke="var(--line2)" stroke-width="1.6" marker-end="url(#ar2)"/><line x1="277.0" y1="66" x2="287.0" y2="66" stroke="var(--line2)" stroke-width="1.6" marker-end="url(#ar2)"/><line x1="411.0" y1="66" x2="421.0" y2="66" stroke="var(--line2)" stroke-width="1.6" marker-end="url(#ar2)"/><line x1="545.0" y1="66" x2="555.0" y2="66" stroke="var(--line2)" stroke-width="1.6" marker-end="url(#ar2)"/><path d="M82.0,100 L82.0,150 L350.0,150 L350.0,104" fill="none" stroke="var(--warn)" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#ar2)"/><text x="216.0" y="145" text-anchor="middle" font-size="10.5" fill="var(--warn)">可先做（用假数据）</text><rect x="23.0" y="34" width="118" height="66" rx="9" fill="var(--accent)" stroke="var(--accent)" stroke-width="1.5"/><text x="82.0" y="56" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">P0</text><text x="82.0" y="73" text-anchor="middle" font-size="11" fill="#fff">规格 + 原型</text><text x="82.0" y="90" text-anchor="middle" font-size="9.5" fill="rgba(255,255,255,.8)">已完成</text><rect x="157.0" y="34" width="118" height="66" rx="9" fill="var(--paper)" stroke="var(--line2)" stroke-width="1.5"/><text x="216.0" y="56" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">P1</text><text x="216.0" y="73" text-anchor="middle" font-size="11" fill="var(--ink)">数据补齐</text><text x="216.0" y="90" text-anchor="middle" font-size="9.5" fill="var(--muted)">需 migration 评审</text><rect x="291.0" y="34" width="118" height="66" rx="9" fill="var(--paper)" stroke="var(--line2)" stroke-width="1.5"/><text x="350.0" y="56" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">P2</text><text x="350.0" y="73" text-anchor="middle" font-size="11" fill="var(--ink)">规则版回顾</text><text x="350.0" y="90" text-anchor="middle" font-size="9.5" fill="var(--muted)">Kotlin 落地</text><rect x="425.0" y="34" width="118" height="66" rx="9" fill="var(--paper)" stroke="var(--line2)" stroke-width="1.5"/><text x="484.0" y="56" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">P3</text><text x="484.0" y="73" text-anchor="middle" font-size="11" fill="var(--ink)">接入与导出</text><text x="484.0" y="90" text-anchor="middle" font-size="9.5" fill="var(--muted)">Manifest + 分享</text><rect x="559.0" y="34" width="118" height="66" rx="9" fill="var(--paper)" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="4 3"/><text x="618.0" y="56" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">P4</text><text x="618.0" y="73" text-anchor="middle" font-size="11" fill="var(--ink)">端侧模型</text><text x="618.0" y="90" text-anchor="middle" font-size="9.5" fill="var(--muted)">可选 · 插拔</text></svg></div><figcaption>P0 已完成（本包四件交付物）；P1 是唯一需要动 Room 的阶段，按纪律单独立项；P2/P3 不依赖 P1，可用模拟数据并行开发。</figcaption></figure>
+<p>P4（端侧模型）是唯一可裁掉的阶段：裁掉后产物是 88 分的规则版；保留则冲范本级。
+这个取舍不该由开发决定，所以它出现在 D3。</p>
+<div class="audit"><div class="al"><span class="ai">可核</span><span>`spec.html` §9；本文件 PART 1 的 88 分实测就是 P4 缺席时的产物形态</span></div></div></section>
+
+<section class="mod"><h3><span class="idx">18</span>复跑步骤与预期输出</h3>
+<pre><code>cd deliverables/recap-v1
+
+# 1. 数范本与本原型：每份的 &lt;svg&gt; / &lt;figcaption&gt; / 体积
+python3 - &lt;&lt;'PY'
+import re,glob,os
+for f in sorted(glob.glob('.attachments/*/*.html')) + ['sample_recap.html']:
+    s=open(f,encoding='utf-8').read()
+    print(os.path.basename(f)[-24:], s.count('&lt;svg'), s.count('&lt;figcaption'), round(len(s.encode())/1024),'KB')
+PY
+# 预期：范本 svg 6/7/9/10/13，caption 9/6/0/9/10；本原型 9 / 9 / 49KB
+
+# 2. 正常生成：应 100 分、退出码 0
+python3 recap_gen.py --input meeting_input.json --out /tmp/a.html; echo "exit=$?"
+
+# 3. 负向实验：抽掉编辑层与图型层，应 88 分 + 4 条输入告警
+python3 - &lt;&lt;'PY'
+import json;d=json.load(open('meeting_input.json',encoding='utf-8'))
+d.pop('recap');d.pop('figures');json.dump(d,open('/tmp/fallback.json','w',encoding='utf-8'),ensure_ascii=False)
+PY
+python3 recap_gen.py --input /tmp/fallback.json --out /tmp/b.html; echo "exit=$?"
+
+# 4. 对抗：删掉图注 / 插 CDN 脚本 / 塞 TODO，门禁都应硬失败
+python3 - &lt;&lt;'PY'
+import recap_gen as R
+d=R.load_input('meeting_input.json');w=R.validate(d);doc=R.plan(d,w);h=R.build_html(doc,d,w)
+for name,mut in [("删图注",h.replace('&lt;figcaption&gt;','&lt;x&gt;').replace('&lt;/figcaption&gt;','&lt;/x&gt;')),
+                 ("插脚本",h.replace('&lt;/body&gt;','&lt;script src="https://cdn.x/y.js"&gt;&lt;/script&gt;&lt;/body&gt;')),
+                 ("塞占位",h.replace('决议与行动','TODO 决议与行动'))]:
+    ok,hard,_=R.run_gate(mut,doc,d,w); print(name,ok,hard)
+PY
+# 预期：三项均 False，报错分别指向 图注缺失 / 存在外链资源 / 含占位标记</code></pre>
+<p>如果四条输出都对得上，本文的主张就是可复核的；对不上，请直接打回，不必看结论。</p>
+<div class="note"><span class="nlab">判断</span>第 4 条命令故意绕过了生成器、直接对产物做变换——这模拟的是「有人偷偷改了渲染器」的情况，用来证明门禁是独立防线，不是自证。</div></section>
+</section>
+<div class="closing"><span class="lb">CLOSING / 一句话收尾</span>
+这套方案最诚实的地方，是它承认自己只能做到 88 分：结构、图、证据、待办都能自动，判断句不能。
+如果红蓝军只带走一句话，希望是这句——<b>范本级不是把摘要排得更漂亮，而是让每个结论都带着出处、每个图都写着它在证明什么、
+每个做不到的地方都写在脸上</b>。</div>
+
+<footer>
+  <span class="off">单文件 · 零外链 · 零 JS</span>
+  <span>图 <b>5</b> 张 · 图注 <b>5</b> 条 · SVG <b>5</b> 个（aria 全标注：<b>是）</b></span>
+  <span>自检 <b>100/100</b> · 全文 67KB</span>
+  <span>对照基准：五份人工范本（只读）</span>
+  <span>构建 · build_dossier.py · 2026-12-27</span>
+</footer>
+</div>
+</body>
+</html>
